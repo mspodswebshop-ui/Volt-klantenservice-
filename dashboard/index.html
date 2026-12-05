@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Volt Klantinzicht</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operations dashboard shown to management
+   IDEA a network-operations console for customer issues: live counters, ranked faults, an AI analyst desk
+   PICTURE the ranked problem chart + category ring, live from the data
+   COLOUR near-black blue ground, ink #e6ecf7, electric blue lead, cyan + violet support, coral for risk
+   TYPE Space Grotesk 700 + Inter
+   LAYOUT laptop: sticky nav, finding + 4 KPIs, two charts side by side, then data, then AI desk in two columns; phone: one column */
+:root{color-scheme:dark;--bg:#070b14;--panel:#0e1524;--panel2:#141d31;--line:#1f2a40;--ink:#e6ecf7;--soft:#94a1ba;--blue:#3d8bff;--blue2:#9cc3ff;--cyan:#35c6f4;--violet:#9b8cff;--grey:#6c7891;--red:#ff6b6b;--green:#3fd68f}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--panel);z-index:30}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,3.6vw,42px)}
+h2{font-size:22px}
+h3{font-size:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1280px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font:700 17px "Space Grotesk",sans-serif;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--blue);display:grid;place-items:center}
+.links{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}
+.links::-webkit-scrollbar{display:none}
+.links a{flex:none;color:var(--soft);text-decoration:none;padding:8px 12px;border-radius:8px;white-space:nowrap;font-weight:500}
+.links a:hover,.links a.on{color:var(--ink);background:var(--panel2)}
+.pills{display:flex;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);border:1px solid var(--line);padding:4px 10px;border-radius:999px;white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--grey)}
+.pill.ok i{background:var(--green)}.pill.bad i{background:var(--red)}
+@media(max-width:760px){.pills .pill span{display:none}.brand b{display:none}nav .wrap{gap:10px}}
+section{padding-block:32px;border-bottom:1px solid var(--line)}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 24px;margin-bottom:20px}
+.head p{margin:6px 0 0;color:var(--soft);max-width:70ch}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap}
+.btn:hover{border-color:var(--blue)}
+.btn:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover{background:#5a9dff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi span{color:var(--soft);font-size:14px}
+.kpi b{display:block;font:700 clamp(30px,3.4vw,40px)/1.1 "Space Grotesk",sans-serif;margin:6px 0 8px;font-variant-numeric:tabular-nums}
+.kpi .meter{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden}
+.kpi .meter div{height:100%;border-radius:3px;transition:width .5s}
+.kpi small{display:block;color:var(--soft);font-size:13px;margin-top:8px}
+.charts{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+@media(max-width:900px){.charts{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card>h3{margin-bottom:4px}
+.card>.sub{color:var(--soft);font-size:13px;margin:0 0 14px}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;cursor:pointer;background:none;border:0;padding:0;text-align:left}
+.bar .lbl{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .val{font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar .trk{grid-column:1/-1;height:12px;border-radius:4px;background:var(--panel2);overflow:hidden}
+.bar .trk div{height:100%;border-radius:4px;transition:width .5s}
+.bar:hover .lbl{color:var(--blue2)}
+.donut{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center}
+@media(max-width:420px){.donut{grid-template-columns:minmax(0,1fr);justify-items:center}}
+.donut svg{width:150px;height:150px}
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:8px;width:100%}
+.legend li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.legend i{width:12px;height:12px;border-radius:3px}
+.legend em{font-style:normal;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{color:var(--soft);font-size:14px;padding:18px;border:1px dashed var(--line);border-radius:10px;text-align:center}
+.datagrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:12px;align-items:start}
+@media(max-width:980px){.datagrid{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:13px;color:var(--soft);margin:0 0 6px;font-weight:500}
+.field{margin-bottom:14px}
+input,select,textarea{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
+textarea{min-height:84px;resize:vertical}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row select{flex:1;min-width:140px}
+.msg{font-size:13px;margin-top:10px;min-height:20px;color:var(--soft)}
+.msg.err{color:var(--red)}.msg.ok{color:var(--green)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.tools input{flex:1;min-width:200px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500;cursor:pointer;min-height:34px}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip em{font-style:normal;opacity:.7;margin-left:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--soft);font-weight:500;font-size:13px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--soft)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.tag i{width:8px;height:8px;border-radius:2px}
+.st{border:1px solid var(--line);background:none;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;white-space:nowrap}
+.st.open{color:var(--blue2);border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}
+.st.done{color:var(--green)}
+.del{background:none;border:0;color:var(--soft);cursor:pointer;padding:6px;border-radius:6px;font-size:13px}
+.del:hover{color:var(--red)}
+.del.sure{color:#fff;background:var(--red)}
+.count{color:var(--soft);font-size:13px;margin-top:10px}
+.top3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+@media(max-width:760px){.top3{grid-template-columns:minmax(0,1fr)}}
+.rank{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px}
+.rank b{font:700 34px/1 "Space Grotesk",sans-serif;color:var(--blue2);grid-row:span 3}
+.rank strong{font-weight:600}
+.rank span{color:var(--soft);font-size:13px}
+.aigrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+@media(max-width:980px){.aigrid{grid-template-columns:minmax(0,1fr)}}
+.ai .meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--soft);font-size:13px;margin:10px 0 14px}
+.stale{color:#ffb86b}
+.ai p{margin:0 0 12px}
+.pat{border-left:3px solid var(--blue);padding:8px 0 8px 12px;margin-bottom:12px}
+.pat.hoog{border-color:var(--red)}.pat.laag{border-color:var(--grey)}
+.pat h4,.rec h4{margin:0 0 4px;font-size:15px}
+.pat p,.rec p{margin:0 0 4px;color:var(--soft);font-size:14px}
+.ids{font-size:12px;color:var(--soft)}
+.rec{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+.prio{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-bottom:6px}
+.prio.Hoog{background:color-mix(in srgb,var(--red) 22%,transparent);color:#ff9b9b}
+.prio.Middel{background:color-mix(in srgb,var(--blue) 22%,transparent);color:var(--blue2)}
+.prio.Laag{background:var(--panel);color:var(--soft)}
+.notice{border:1px solid color-mix(in srgb,var(--red) 45%,var(--line));background:color-mix(in srgb,var(--red) 8%,var(--panel));border-radius:10px;padding:12px 14px;font-size:14px}
+.spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}html{scroll-behavior:auto}}
+footer{padding-block:24px;color:var(--soft);font-size:13px}
+@media(max-width:600px){
+section{padding-block:24px}
+table{font-size:13px}
+.stack thead{display:none}
+.stack tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.stack td{border:0;padding:0}
+.stack td.t{grid-column:2/4}
+.stack td.c{grid-column:2}
+.stack td.n{grid-row:span 2}
+}
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#overzicht"><span class="logo"><svg width="14" height="18" viewBox="0 0 22 26"><path d="M13 0 1 15h8l-2 11L21 10h-8z" fill="#fff"/></svg></span><b>Volt Electronics</b></a>
+    <div class="links" id="links">
+      <a href="#overzicht">Overzicht</a>
+      <a href="#problemen">Problemen</a>
+      <a href="#vragen">Klantvragen</a>
+      <a href="#ai">AI-analyse</a>
+    </div>
+    <div class="pills">
+      <div class="pill" id="pData" title="Opslag"><i></i><span>Data laden…</span></div>
+      <div class="pill" id="pAI" title="AI"><i></i><span>AI controleren…</span></div>
+    </div>
+  </div>
+</nav>
+
+<main>
+<section id="overzicht"><div class="wrap">
+  <div class="head">
+    <div>
+      <h1 id="finding">Klantinzicht wordt geladen…</h1>
+      <p id="findSub">Alle cijfers worden live berekend uit de klantvragen hieronder.</p>
+    </div>
+    <div class="btns">
+      <button class="btn" type="button" data-export="csv">Export data (CSV)</button>
+      <button class="btn pri" type="button" data-export="md">Download rapport</button>
+    </div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="charts">
+    <div class="card">
+      <h3>Welke problemen komen het vaakst voor</h3>
+      <p class="sub">Aantal klantvragen per probleem. Klik op een balk om erop te zoeken.</p>
+      <div class="bars" id="probBars"></div>
+    </div>
+    <div class="card">
+      <h3>Verdeling per categorie</h3>
+      <p class="sub">Aandeel van alle klantvragen</p>
+      <div class="donut" id="donut"></div>
+    </div>
+  </div>
+  <p class="msg" id="exportMsg" role="status"></p>
+</div></section>
+
+<section id="problemen"><div class="wrap">
+  <div class="head"><div><h2>Meest voorkomende klantproblemen</h2><p>Gegroepeerd op omschrijving. Vragen met dezelfde tekst tellen als hetzelfde probleem.</p></div></div>
+  <div class="top3" id="top3"></div>
+  <div class="card" style="margin-top:12px">
+    <div class="scroll"><table>
+      <thead><tr><th>Probleem</th><th>Categorie</th><th>Aantal</th><th>Aandeel</th><th>Klantvragen</th></tr></thead>
+      <tbody id="probTable"></tbody>
+    </table></div>
+  </div>
+</div></section>
+
+<section id="vragen"><div class="wrap">
+  <div class="head"><div><h2>Klantvragen</h2><p>Voeg nieuwe vragen toe, zoek en filter. Wijzigingen worden direct opgeslagen en alle cijfers rekenen mee.</p></div></div>
+  <div class="datagrid">
+    <form class="card" id="addForm" autocomplete="off">
+      <h3 style="margin-bottom:14px">Nieuwe klantvraag</h3>
+      <div class="field">
+        <label for="fText">Omschrijving</label>
+        <textarea id="fText" required maxlength="300" placeholder="Bijv. Bestelling te laat"></textarea>
+      </div>
+      <div class="field">
+        <label for="fCat">Categorie</label>
+        <div class="row">
+          <select id="fCat"></select>
+          <button class="btn" type="button" id="suggest">AI-suggestie</button>
+        </div>
+      </div>
+      <button class="btn pri" type="submit" style="width:100%">Toevoegen</button>
+      <p class="msg" id="addMsg" role="status"></p>
+    </form>
+    <div class="card">
+      <div class="tools">
+        <input id="search" type="search" placeholder="Zoek op tekst of nummer…" aria-label="Zoeken">
+        <button class="btn" type="button" id="clear">Wis filters</button>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Filter per categorie"></div>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Nr.</th><th>Omschrijving</th><th>Categorie</th><th>Status</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <p class="count" id="count"></p>
+    </div>
+  </div>
+</div></section>
+
+<section id="ai"><div class="wrap">
+  <div class="head"><div><h2>AI-analyse en aanbevelingen</h2><p>De AI krijgt alleen de klantvragen en de berekende cijfers van dit dashboard. Resultaten worden opgeslagen met tijdstip en het aantal vragen waarop ze gebaseerd zijn.</p></div></div>
+  <div id="aiNotice"></div>
+  <div class="aigrid">
+    <div class="card ai">
+      <div class="row" style="justify-content:space-between"><h3>Patroonanalyse</h3><button class="btn pri" type="button" id="runAnalysis">Analyseer met AI</button></div>
+      <div id="analysis"></div>
+    </div>
+    <div class="card ai">
+      <div class="row" style="justify-content:space-between"><h3>Rapport met aanbevelingen</h3><button class="btn pri" type="button" id="runReport">Genereer rapport</button></div>
+      <div id="report"></div>
+    </div>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap">Volt Electronics · Klantinzicht-dashboard. Testgegevens: klantvragen 001 t/m 010 zoals aangeleverd.</div></footer>
+
+<script>
+{
+const CATS=[{k:"Levering",c:"var(--blue)"},{k:"Product",c:"var(--violet)"},{k:"Terugbetaling",c:"var(--cyan)"},{k:"Overig",c:"var(--grey)"}];
+const CAT=Object.fromEntries(CATS.map(c=>[c.k,c]));
+const TEST=[["001","Bestelling niet ontvangen","Levering"],["002","TV werkt niet","Product"],["003","Geld niet teruggekregen","Terugbetaling"],["004","Bestelling te laat","Levering"],["005","Kapotte laptop","Product"],["006","Verkeerd product ontvangen","Levering"],["007","Geld niet teruggekregen","Terugbetaling"],["008","Bestelling te laat","Levering"],["009","TV werkt niet","Product"],["010","Bestelling niet ontvangen","Levering"]];
+const LS="volt-analytics-v1";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+const fmtT=iso=>{try{return new Date(iso).toLocaleString("nl-NL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}catch(e){return ""}};
+
+let items=[],mode="loading",db=null,sample=null,downloads=null,analysis=null,report=null,filter={q:"",cat:"Alle"},pendingDel=null;
+
+/* ---------- storage ---------- */
+function loadLocal(){
+  try{const s=JSON.parse(localStorage.getItem(LS)||"null");if(s&&Array.isArray(s.items))return s}catch(e){}
+  return {items:TEST.map(([id,tekst,categorie])=>({id,tekst,categorie,status:"Open",bron:"testdata"})),analysis:null,report:null};
+}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({items,analysis,report}))}catch(e){}}
+async function saveItem(it){if(db)await db.collection("vragen").doc(it.id).set(it);else{const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);saveLocal();render()}}
+async function removeItem(id){if(db)await db.collection("vragen").doc(id).delete();else{items=items.filter(x=>x.id!==id);saveLocal();render()}}
+async function saveAI(kind,val){if(db)await db.doc("ai/"+kind).set(val);else{if(kind==="analyse")analysis=val;else report=val;saveLocal()}}
+
+function setPill(id,cls,text){const p=$(id);p.className="pill "+cls;p.querySelector("span").textContent=text;p.title=text}
+
+async function boot(){
+  const use=window.claude?.use;
+  const get=name=>use?Promise.race([use(name).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),10000))]):Promise.resolve(null);
+  const [d,s,dl]=await Promise.all([get("db"),get("sample"),get("downloads")]);
+  sample=s;downloads=dl;
+  setPill("pAI",sample?"ok":"bad",sample?"AI beschikbaar":"AI niet beschikbaar");
+  if(d){
+    db=d;mode="db";setPill("pData","ok","Gedeelde database");
+    let first=true;
+    const timer=setTimeout(()=>{if(first){setPill("pData","bad","Database reageert niet");}},10000);
+    db.collection("vragen").onSnapshot(snap=>{clearTimeout(timer);first=false;items=snap.docs.map(x=>({...x.data(),id:x.id}));render()},err=>{clearTimeout(timer);setPill("pData","bad","Database-fout: "+err.code)});
+    db.doc("ai/analyse").onSnapshot(sn=>{analysis=sn.exists?sn.data():null;renderAI()},()=>{});
+    db.doc("ai/rapport").onSnapshot(sn=>{report=sn.exists?sn.data():null;renderAI()},()=>{});
+  }else{
+    mode="local";const st=loadLocal();items=st.items;analysis=st.analysis;report=st.report;
+    setPill("pData","","Lokale opslag (deze browser)");render();
+  }
+  renderAI();
+}
+
+/* ---------- stats (real calculations) ---------- */
+function stats(list){
+  const total=list.length;
+  const byCat=Object.fromEntries(CATS.map(c=>[c.k,0]));
+  list.forEach(i=>{byCat[CAT[i.categorie]?i.categorie:"Overig"]++});
+  const groups={};
+  list.forEach(i=>{const key=String(i.tekst).trim().toLowerCase();(groups[key]||(groups[key]={tekst:String(i.tekst).trim(),cats:{},ids:[]})).ids.push(i.id);groups[key].cats[i.categorie]=(groups[key].cats[i.categorie]||0)+1});
+  const problems=Object.values(groups).map(g=>({tekst:g.tekst,n:g.ids.length,ids:g.ids.sort(),categorie:Object.entries(g.cats).sort((a,b)=>b[1]-a[1])[0][0]})).sort((a,b)=>b.n-a.n||a.tekst.localeCompare(b.tekst));
+  const open=list.filter(i=>i.status!=="Opgelost").length;
+  return {total,byCat,problems,open};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const S=stats(items);
+  const topCat=Object.entries(S.byCat).sort((a,b)=>b[1]-a[1])[0];
+  if(!S.total){$("finding").textContent="Nog geen klantvragen";$("findSub").textContent="Voeg een klantvraag toe om statistieken te zien.";}
+  else{$("finding").textContent=`${topCat[0]} is het grootste probleem: ${topCat[1]} van ${S.total} vragen (${pct(topCat[1],S.total)}%)`;
+    $("findSub").textContent=`${S.open} van ${S.total} vragen staan nog open. ${S.problems[0].n>1?`Meest gemelde probleem: “${S.problems[0].tekst}” (${S.problems[0].n}×).`:""}`;}
+  const K=[["Totaal klantvragen",S.total,S.total,"var(--blue2)",`${S.open} open · ${S.total-S.open} opgelost`],
+    ["Productklachten",S.byCat.Product,S.total,"var(--violet)",`${pct(S.byCat.Product,S.total)}% van alle vragen`],
+    ["Leveringsproblemen",S.byCat.Levering,S.total,"var(--blue)",`${pct(S.byCat.Levering,S.total)}% van alle vragen`],
+    ["Terugbetalingen",S.byCat.Terugbetaling,S.total,"var(--cyan)",`${pct(S.byCat.Terugbetaling,S.total)}% van alle vragen`]];
+  $("kpis").innerHTML=K.map(([l,v,t,c,s])=>`<div class="kpi"><span>${l}</span><b>${v}</b><div class="meter"><div style="width:${t?pct(v,t):0}%;background:${c}"></div></div><small>${s}</small></div>`).join("");
+  const max=S.problems[0]?.n||1;
+  $("probBars").innerHTML=S.problems.length?S.problems.slice(0,8).map(p=>`<button class="bar" type="button" data-q="${esc(p.tekst)}"><span class="lbl">${esc(p.tekst)}</span><span class="val">${p.n}× · ${pct(p.n,S.total)}%</span><span class="trk"><div style="width:${p.n/max*100}%;background:${(CAT[p.categorie]||CAT.Overig).c}"></div></span></button>`).join(""):`<div class="empty">Geen gegevens om te tonen</div>`;
+  drawDonut(S);
+  const t3=S.problems.slice(0,3);
+  $("top3").innerHTML=t3.length?t3.map((p,i)=>`<div class="rank"><b>${i+1}</b><strong>${esc(p.tekst)}</strong><span>${esc(p.categorie)} · ${p.n} ${p.n===1?"melding":"meldingen"} (${pct(p.n,S.total)}%)</span><span>Nrs. ${p.ids.map(esc).join(", ")}</span></div>`).join(""):`<div class="empty">Geen gegevens</div>`;
+  $("probTable").innerHTML=S.problems.map(p=>`<tr><td>${esc(p.tekst)}</td><td>${tag(p.categorie)}</td><td class="n">${p.n}</td><td class="n">${pct(p.n,S.total)}%</td><td class="n">${p.ids.map(esc).join(", ")}</td></tr>`).join("")||`<tr><td colspan="5" class="n">Geen gegevens</td></tr>`;
+  renderChips(S);renderRows();renderAI();
+}
+function tag(c){const x=CAT[c]||CAT.Overig;return `<span class="tag"><i style="background:${x.c}"></i>${esc(c)}</span>`}
+function drawDonut(S){
+  if(!S.total){$("donut").innerHTML=`<div class="empty" style="grid-column:1/-1">Geen gegevens om te tonen</div>`;return}
+  const R=60,C=2*Math.PI*R;let off=0;
+  const segs=CATS.filter(c=>S.byCat[c.k]).map(c=>{const len=S.byCat[c.k]/S.total*C;const s=`<circle r="${R}" cx="75" cy="75" fill="none" stroke="${c.c}" stroke-width="22" stroke-dasharray="${Math.max(len-2,0.1)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 75 75)"/>`;off+=len;return s}).join("");
+  $("donut").innerHTML=`<svg viewBox="0 0 150 150" role="img" aria-label="Verdeling per categorie"><circle r="${R}" cx="75" cy="75" fill="none" stroke="var(--panel2)" stroke-width="22"/>${segs}<text x="75" y="72" text-anchor="middle" fill="var(--ink)" font-family="Space Grotesk" font-weight="700" font-size="28">${S.total}</text><text x="75" y="92" text-anchor="middle" fill="var(--soft)" font-size="12">vragen</text></svg><ul class="legend">${CATS.map(c=>`<li><i style="background:${c.c}"></i><span>${c.k}</span><em>${S.byCat[c.k]} · ${pct(S.byCat[c.k],S.total)}%</em></li>`).join("")}</ul>`;
+}
+function renderChips(S){
+  $("chips").innerHTML=["Alle",...CATS.map(c=>c.k)].map(k=>`<button class="chip${filter.cat===k?" on":""}" type="button" data-cat="${k}" aria-pressed="${filter.cat===k}">${k}<em>${k==="Alle"?S.total:S.byCat[k]}</em></button>`).join("");
+}
+function filtered(){
+  const q=filter.q.trim().toLowerCase();
+  return items.filter(i=>(filter.cat==="Alle"||i.categorie===filter.cat)&&(!q||String(i.tekst).toLowerCase().includes(q)||String(i.id).includes(q))).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+}
+function renderRows(){
+  const list=filtered();
+  $("rows").innerHTML=list.map(i=>`<tr><td class="n">${esc(i.id)}</td><td class="t">${esc(i.tekst)}</td><td class="c">${tag(i.categorie)}</td><td><button type="button" class="st ${i.status==="Opgelost"?"done":"open"}" data-toggle="${esc(i.id)}">${i.status==="Opgelost"?"Opgelost":"Open"}</button></td><td><button type="button" class="del${pendingDel===i.id?" sure":""}" data-del="${esc(i.id)}" aria-label="Verwijder ${esc(i.id)}">${pendingDel===i.id?"Zeker?":"Verwijder"}</button></td></tr>`).join("")||`<tr><td colspan="5"><div class="empty">${items.length?"Geen klantvragen gevonden met deze zoekopdracht of filter.":mode==="loading"?"Gegevens laden…":"Nog geen klantvragen."}</div></td></tr>`;
+  $("count").textContent=`${list.length} van ${items.length} klantvragen getoond`;
+}
+
+/* ---------- events ---------- */
+$("fCat").innerHTML=CATS.map(c=>`<option>${c.k}</option>`).join("");
+$("search").addEventListener("input",e=>{filter.q=e.target.value;renderRows()});
+$("clear").addEventListener("click",()=>{filter={q:"",cat:"Alle"};$("search").value="";render()});
+$("chips").addEventListener("click",e=>{const b=e.target.closest("[data-cat]");if(!b)return;filter.cat=b.dataset.cat;render()});
+$("probBars").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(!b)return;filter={q:b.dataset.q,cat:"Alle"};$("search").value=b.dataset.q;render();$("vragen").scrollIntoView()});
+$("rows").addEventListener("click",async e=>{
+  const t=e.target.closest("[data-toggle]"),d=e.target.closest("[data-del]");
+  try{
+    if(t){const it=items.find(x=>x.id===t.dataset.toggle);if(it)await saveItem({...it,status:it.status==="Opgelost"?"Open":"Opgelost"})}
+    if(d){const id=d.dataset.del;if(pendingDel===id){pendingDel=null;await removeItem(id)}else{pendingDel=id;renderRows();setTimeout(()=>{if(pendingDel===id){pendingDel=null;renderRows()}},4000)}}
+  }catch(err){$("count").textContent="Opslaan mislukt: "+(err?.message||err?.code||"onbekende fout")}
+});
+function nextId(){return String(items.reduce((m,i)=>Math.max(m,parseInt(i.id,10)||0),0)+1).padStart(3,"0")}
+$("addForm").addEventListener("submit",async e=>{
+  e.preventDefault();const tekst=$("fText").value.trim(),msg=$("addMsg");
+  if(tekst.length<3){msg.className="msg err";msg.textContent="Vul een omschrijving in van minstens 3 tekens.";return}
+  const it={id:nextId(),tekst,categorie:$("fCat").value,status:"Open",aangemaakt:new Date().toISOString(),bron:"handmatig"};
+  try{await saveItem(it);msg.className="msg ok";msg.textContent=`Klantvraag ${it.id} toegevoegd en opgeslagen.`;$("fText").value=""}
+  catch(err){msg.className="msg err";msg.textContent="Opslaan mislukt: "+(err?.message||err?.code||"onbekende fout")}
+});
+$("suggest").addEventListener("click",async()=>{
+  const msg=$("addMsg"),tekst=$("fText").value.trim();
+  if(!sample){msg.className="msg err";msg.textContent="AI is niet beschikbaar. Kies de categorie zelf.";return}
+  if(tekst.length<3){msg.className="msg err";msg.textContent="Typ eerst een omschrijving.";return}
+  const b=$("suggest");b.disabled=true;msg.className="msg";msg.textContent="AI bepaalt de categorie…";
+  try{
+    const r=await sample.json(`Classificeer deze klantvraag van een elektronica-webshop in precies één categorie: Levering, Product, Terugbetaling of Overig.\nKlantvraag: """${tekst}"""\nAntwoord als JSON: {"categorie":"...","reden":"max 15 woorden, Nederlands"}`,{modelTier:"quick"});
+    if(!CAT[r?.categorie])throw {message:"onbruikbaar antwoord van AI"};
+    $("fCat").value=r.categorie;msg.className="msg ok";msg.textContent=`AI-suggestie: ${r.categorie}. ${String(r.reden||"")}`;
+  }catch(err){msg.className="msg err";msg.textContent=aiErr(err)}
+  finally{b.disabled=false}
+});
+function aiErr(err){const c=err?.code;return c==="not_granted"?"AI-toegang is geweigerd voor deze pagina.":c==="rate_limited"?"AI is even overbelast. Probeer het over een minuut opnieuw.":"AI-fout: "+(err?.message||c||"onbekend")+". Er is geen resultaat getoond."}
+
+/* ---------- AI ---------- */
+function dataForAI(){const S=stats(items);return {aantal:S.total,perCategorie:S.byCat,open:S.open,problemen:S.problems.map(p=>({probleem:p.tekst,categorie:p.categorie,aantal:p.n,ids:p.ids})),klantvragen:items.map(i=>({id:i.id,tekst:i.tekst,categorie:i.categorie,status:i.status||"Open"}))}}
+const RULES="Regels: gebruik UITSLUITEND de meegegeven gegevens. Verzin geen cijfers, klanten, oorzaken als feit, of klantvragen. Noem alleen ids die in de gegevens staan. Als de gegevens te beperkt zijn voor een conclusie, zeg dat expliciet. Mogelijke oorzaken formuleer je als hypothese ('mogelijk'). Schrijf in het Nederlands, zakelijk en bondig.";
+function validIds(ids){const set=new Set(items.map(i=>i.id));return (Array.isArray(ids)?ids:[]).map(String).filter(x=>set.has(x))}
+function busy(btn,on,label){btn.disabled=on;btn.innerHTML=on?`<span class="spin"></span>${label}`:label}
+$("runAnalysis").addEventListener("click",async()=>{
+  const b=$("runAnalysis");if(!sample||!items.length)return renderAI();
+  busy(b,true,"Analyseren…");$("analysis").innerHTML=`<p class="msg">De AI analyseert ${items.length} klantvragen…</p>`;
+  try{
+    const r=await sample.json(`Je bent data-analist bij Volt Electronics (elektronica-webshop). Analyseer deze klantvragen en herken patronen.\n${RULES}\nGegevens (JSON):\n${JSON.stringify(dataForAI())}\nAntwoord als JSON: {"samenvatting":"2-3 zinnen","patronen":[{"titel":"kort","beschrijving":"1-2 zinnen met cijfers uit de data","ernst":"hoog|middel|laag","ids":["001"]}],"beperkingen":"wat je niet kunt concluderen uit deze data"} — maximaal 5 patronen.`,{modelTier:"default"});
+    if(!r||typeof r.samenvatting!=="string"||!Array.isArray(r.patronen))throw {message:"onvolledig antwoord"};
+    const val={samenvatting:r.samenvatting,beperkingen:String(r.beperkingen||""),patronen:r.patronen.slice(0,5).map(p=>({titel:String(p.titel||""),beschrijving:String(p.beschrijving||""),ernst:["hoog","middel","laag"].includes(p.ernst)?p.ernst:"middel",ids:validIds(p.ids)})),gemaakt:new Date().toISOString(),aantal:items.length};
+    analysis=val;await saveAI("analyse",val);renderAI();
+  }catch(err){$("analysis").innerHTML=`<div class="notice">${esc(aiErr(err))}</div>`}
+  finally{busy(b,false,"Analyseer met AI")}
+});
+$("runReport").addEventListener("click",async()=>{
+  const b=$("runReport");if(!sample||!items.length)return renderAI();
+  busy(b,true,"Rapport maken…");$("report").innerHTML=`<p class="msg">De AI schrijft aanbevelingen op basis van ${items.length} klantvragen…</p>`;
+  try{
+    const r=await sample.json(`Je bent bedrijfsadviseur voor Volt Electronics (elektronica-webshop). Schrijf een kort managementrapport met concrete aanbevelingen om klantproblemen te verminderen.\n${RULES}\nGegevens (JSON):\n${JSON.stringify(dataForAI())}\nAntwoord als JSON: {"samenvatting":"3 zinnen voor management","aanbevelingen":[{"prioriteit":"Hoog|Middel|Laag","actie":"concrete actie","onderbouwing":"waarom, met cijfers uit de data","effect":"verwacht effect, als hypothese","ids":["001"]}],"meetpunten":["KPI om te volgen"]} — 3 tot 5 aanbevelingen, gesorteerd op prioriteit.`,{modelTier:"complex"});
+    if(!r||typeof r.samenvatting!=="string"||!Array.isArray(r.aanbevelingen))throw {message:"onvolledig antwoord"};
+    const val={samenvatting:r.samenvatting,aanbevelingen:r.aanbevelingen.slice(0,5).map(a=>({prioriteit:["Hoog","Middel","Laag"].includes(a.prioriteit)?a.prioriteit:"Middel",actie:String(a.actie||""),onderbouwing:String(a.onderbouwing||""),effect:String(a.effect||""),ids:validIds(a.ids)})),meetpunten:(Array.isArray(r.meetpunten)?r.meetpunten:[]).slice(0,5).map(String),gemaakt:new Date().toISOString(),aantal:items.length};
+    report=val;await saveAI("rapport",val);renderAI();
+  }catch(err){$("report").innerHTML=`<div class="notice">${esc(aiErr(err))}</div>`}
+  finally{busy(b,false,"Genereer rapport")}
+});
+function metaLine(x){const stale=x.aantal!==items.length;return `<div class="meta"><span>Gemaakt ${esc(fmtT(x.gemaakt))}</span><span>Gebaseerd op ${Number(x.aantal)||0} klantvragen</span>${stale?`<span class="stale">Verouderd: er zijn nu ${items.length} vragen, voer opnieuw uit</span>`:""}</div>`}
+function idsLine(ids){return ids&&ids.length?`<div class="ids">Klantvragen: ${ids.map(esc).join(", ")}</div>`:""}
+function renderAI(){
+  const ready=mode!=="loading";
+  $("aiNotice").innerHTML=ready&&!sample?`<div class="notice" style="margin-bottom:12px"><b>AI is niet beschikbaar.</b> Deze pagina kan de AI-dienst niet bereiken (bijvoorbeeld buiten Claude of zonder toestemming). Er worden geen AI-resultaten getoond of nagebootst. Alle statistieken hierboven werken wel.</div>`:"";
+  $("runAnalysis").disabled=$("runReport").disabled=!sample||!items.length;
+  const none=t=>`<div class="empty">${!ready?"Laden…":!items.length?"Geen klantvragen om te analyseren.":!sample?"Niet beschikbaar zonder AI.":t}</div>`;
+  if(!$("runAnalysis").querySelector(".spin"))$("analysis").innerHTML=analysis?metaLine(analysis)+`<p>${esc(analysis.samenvatting)}</p>`+analysis.patronen.map(p=>`<div class="pat ${esc(p.ernst)}"><h4>${esc(p.titel)}</h4><p>${esc(p.beschrijving)}</p>${idsLine(p.ids)}</div>`).join("")+(analysis.beperkingen?`<p class="ids">Beperkingen: ${esc(analysis.beperkingen)}</p>`:""):none("Nog geen analyse. Klik op “Analyseer met AI”.");
+  if(!$("runReport").querySelector(".spin"))$("report").innerHTML=report?metaLine(report)+`<p>${esc(report.samenvatting)}</p>`+report.aanbevelingen.map(a=>`<div class="rec"><span class="prio ${esc(a.prioriteit)}">Prioriteit ${esc(a.prioriteit)}</span><h4>${esc(a.actie)}</h4><p>${esc(a.onderbouwing)}</p><p><b>Verwacht effect:</b> ${esc(a.effect)}</p>${idsLine(a.ids)}</div>`).join("")+(report.meetpunten.length?`<h4 style="margin:14px 0 6px">KPI's om te volgen</h4><ul style="margin:0;padding-left:18px;color:var(--soft);font-size:14px">${report.meetpunten.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>`:""):none("Nog geen rapport. Klik op “Genereer rapport”.");
+}
+
+/* ---------- export ---------- */
+function csv(){const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;return "﻿"+["Nummer;Omschrijving;Categorie;Status",...items.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id))).map(i=>[i.id,i.tekst,i.categorie,i.status||"Open"].map(q).join(";"))].join("\r\n")}
+function md(){
+  const S=stats(items),d=new Date();
+  let o=`# Klantinzicht-rapport Volt Electronics\n\nDatum: ${d.toLocaleDateString("nl-NL",{day:"numeric",month:"long",year:"numeric"})}\n\n## Kerncijfers\n\n| Meting | Aantal | Aandeel |\n|---|---|---|\n| Totaal klantvragen | ${S.total} | 100% |\n| Productklachten | ${S.byCat.Product} | ${pct(S.byCat.Product,S.total)}% |\n| Leveringsproblemen | ${S.byCat.Levering} | ${pct(S.byCat.Levering,S.total)}% |\n| Terugbetalingen | ${S.byCat.Terugbetaling} | ${pct(S.byCat.Terugbetaling,S.total)}% |\n| Overig | ${S.byCat.Overig} | ${pct(S.byCat.Overig,S.total)}% |\n| Nog open | ${S.open} | ${pct(S.open,S.total)}% |\n\n## Meest voorkomende problemen\n\n| Probleem | Categorie | Aantal | Klantvragen |\n|---|---|---|---|\n`;
+  S.problems.forEach(p=>o+=`| ${p.tekst} | ${p.categorie} | ${p.n} | ${p.ids.join(", ")} |\n`);
+  o+=`\n## AI-patroonanalyse\n\n`;
+  if(analysis){o+=`_Gemaakt ${fmtT(analysis.gemaakt)}, gebaseerd op ${analysis.aantal} klantvragen${analysis.aantal!==items.length?" (verouderd: nu "+items.length+")":""}._\n\n${analysis.samenvatting}\n\n`;analysis.patronen.forEach(p=>o+=`- **${p.titel}** (ernst: ${p.ernst}): ${p.beschrijving}${p.ids.length?" [" + p.ids.join(", ")+"]":""}\n`);if(analysis.beperkingen)o+=`\nBeperkingen: ${analysis.beperkingen}\n`}
+  else o+=`Niet beschikbaar: er is nog geen AI-analyse uitgevoerd${sample?"":" (AI niet bereikbaar)"}.\n`;
+  o+=`\n## Aanbevelingen (AI)\n\n`;
+  if(report){o+=`_Gemaakt ${fmtT(report.gemaakt)}, gebaseerd op ${report.aantal} klantvragen._\n\n${report.samenvatting}\n\n`;report.aanbevelingen.forEach((a,i)=>o+=`${i+1}. **${a.actie}** (prioriteit ${a.prioriteit})\n   - Onderbouwing: ${a.onderbouwing}\n   - Verwacht effect: ${a.effect}\n`);if(report.meetpunten.length)o+=`\nKPI's om te volgen:\n${report.meetpunten.map(m=>"- "+m).join("\n")}\n`}
+  else o+=`Niet beschikbaar: er is nog geen rapport gegenereerd${sample?"":" (AI niet bereikbaar)"}.\n`;
+  return o;
+}
+async function save(filename,data,type){
+  const m=$("exportMsg");
+  if(downloads){try{await downloads.save({filename,data});m.className="msg ok";m.textContent=`${filename} is gedownload.`}catch(err){m.className="msg err";m.textContent=err?.code==="declined"?"Download geannuleerd.":"Download mislukt: "+(err?.message||err?.code)}return}
+  try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);m.className="msg";m.textContent=`Download van ${filename} gestart.`}catch(e){m.className="msg err";m.textContent="Downloaden is in deze omgeving niet mogelijk."}
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-export]");if(!b)return;const day=new Date().toLocaleDateString("sv-SE");if(b.dataset.export==="csv")save(`volt-klantvragen-${day}.csv`,csv(),"text/csv");else save(`volt-rapport-${day}.md`,md(),"text/markdown")});
+
+/* nav highlight */
+const secs=["overzicht","problemen","vragen","ai"].map(id=>$(id));
+const navObs=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)document.querySelectorAll(".links a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+en.target.id))}),{rootMargin:"-40% 0px -55% 0px"});
+secs.forEach(s=>navObs.observe(s));
+
+render();boot();
+}
+</script>
+</body>
+</html>
