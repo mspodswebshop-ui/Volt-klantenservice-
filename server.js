@@ -183,6 +183,7 @@ async function api(req, res, path) {
 }
 
 const page = await readFile(new URL("./dashboard/index.html", import.meta.url));
+const ogImage = await readFile(new URL("./dashboard/og.png", import.meta.url));
 
 http.createServer(async (req, res) => {
   const path = new URL(req.url, "http://x").pathname;
@@ -191,6 +192,10 @@ http.createServer(async (req, res) => {
     if (path === "/" || path === "/index.html") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(page);
+    }
+    if (path === "/og.png") {
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400" });
+      return res.end(ogImage);
     }
     if (path === "/healthz") return send(res, 200, { ok: true });
     send(res, 404, { error: "Niet gevonden." });
