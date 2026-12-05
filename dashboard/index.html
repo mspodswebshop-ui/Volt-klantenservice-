@@ -262,7 +262,21 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const pct=(a,b)=>b?Math.round(a/b*100):0;
 const fmtT=iso=>{try{return new Date(iso).toLocaleString("nl-NL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}catch(e){return ""}};
 
-let items=[],mode="loading",db=null,sample=null,downloads=null,analysis=null,report=null,filter={q:"",cat:"Alle"},pendingDel=null;
+let items=[],mode="loading",db=null,sample=null,downloads=null,analysis=null,report=null,filter={q:"",cat:"Alle"},pendingDel=null,srvAI=false;
+
+/* ---------- server (Render) ---------- */
+async function apiCall(path,opts={}){
+  const r=await fetch(path,{...opts,headers:{"content-type":"application/json"}});
+  let body=null;try{body=await r.json()}catch(e){}
+  if(!r.ok)throw {code:r.status===429?"rate_limited":"server",message:body?.error||("HTTP "+r.status)};
+  return body;
+}
+async function refresh(){const b=await apiCall("/api/vragen");items=b.items.map(i=>({id:i.id,tekst:i.tekst,categorie:i.categorie,status:i.status}));render()}
+async function tryServer(){
+  if(!/^https?:$/.test(location.protocol))return null;
+  try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),5000);const r=await fetch("/api/status",{signal:ctl.signal});clearTimeout(t);if(!r.ok)return null;const s=await r.json();return s&&s.db?s:null}catch(e){return null}
+}
+const aiOn=()=>mode==="server"?srvAI:!!sample;
 
 /* ---------- storage ---------- */
 function loadLocal(){
@@ -270,13 +284,28 @@ function loadLocal(){
   return {items:TEST.map(([id,tekst,categorie])=>({id,tekst,categorie,status:"Open",bron:"testdata"})),analysis:null,report:null};
 }
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({items,analysis,report}))}catch(e){}}
+async function addItem(tekst,categorie){
+  if(mode==="server"){const it=await apiCall("/api/vragen",{method:"POST",body:JSON.stringify({tekst,categorie})});await refresh();return it.id}
+  const it={id:nextId(),tekst,categorie,status:"Open",aangemaakt:new Date().toISOString(),bron:"handmatig"};await saveItem(it);return it.id;
+}
+async function setStatus(it,status){if(mode==="server"){await apiCall("/api/vragen/"+encodeURIComponent(it.id),{method:"PATCH",body:JSON.stringify({status})});await refresh()}else await saveItem({...it,status})}
 async function saveItem(it){if(db)await db.collection("vragen").doc(it.id).set(it);else{const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);saveLocal();render()}}
-async function removeItem(id){if(db)await db.collection("vragen").doc(id).delete();else{items=items.filter(x=>x.id!==id);saveLocal();render()}}
+async function removeItem(id){if(mode==="server"){await apiCall("/api/vragen/"+encodeURIComponent(id),{method:"DELETE"});await refresh();return}if(db)await db.collection("vragen").doc(id).delete();else{items=items.filter(x=>x.id!==id);saveLocal();render()}}
 async function saveAI(kind,val){if(db)await db.doc("ai/"+kind).set(val);else{if(kind==="analyse")analysis=val;else report=val;saveLocal()}}
 
 function setPill(id,cls,text){const p=$(id);p.className="pill "+cls;p.querySelector("span").textContent=text;p.title=text}
 
 async function boot(){
+  const srv=await tryServer();
+  if(srv){
+    mode="server";srvAI=!!srv.ai;
+    setPill("pData","ok","Database (server)");setPill("pAI",srvAI?"ok":"bad",srvAI?"AI beschikbaar":"AI niet ingesteld op server");
+    try{await refresh()}catch(e){setPill("pData","bad","Database-fout")}
+    try{const [a,r]=await Promise.all([apiCall("/api/ai/analyse"),apiCall("/api/ai/rapport")]);analysis=a.result;report=r.result}catch(e){}
+    renderAI();
+    setInterval(()=>{if(!document.hidden)refresh().catch(()=>{})},20000);
+    return;
+  }
   const use=window.claude?.use;
   const get=name=>use?Promise.race([use(name).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),10000))]):Promise.resolve(null);
   const [d,s,dl]=await Promise.all([get("db"),get("sample"),get("downloads")]);
@@ -357,7 +386,7 @@ $("probBars").addEventListener("click",e=>{const b=e.target.closest("[data-q]");
 $("rows").addEventListener("click",async e=>{
   const t=e.target.closest("[data-toggle]"),d=e.target.closest("[data-del]");
   try{
-    if(t){const it=items.find(x=>x.id===t.dataset.toggle);if(it)await saveItem({...it,status:it.status==="Opgelost"?"Open":"Opgelost"})}
+    if(t){const it=items.find(x=>x.id===t.dataset.toggle);if(it)await setStatus(it,it.status==="Opgelost"?"Open":"Opgelost")}
     if(d){const id=d.dataset.del;if(pendingDel===id){pendingDel=null;await removeItem(id)}else{pendingDel=id;renderRows();setTimeout(()=>{if(pendingDel===id){pendingDel=null;renderRows()}},4000)}}
   }catch(err){$("count").textContent="Opslaan mislukt: "+(err?.message||err?.code||"onbekende fout")}
 });
@@ -365,17 +394,16 @@ function nextId(){return String(items.reduce((m,i)=>Math.max(m,parseInt(i.id,10)
 $("addForm").addEventListener("submit",async e=>{
   e.preventDefault();const tekst=$("fText").value.trim(),msg=$("addMsg");
   if(tekst.length<3){msg.className="msg err";msg.textContent="Vul een omschrijving in van minstens 3 tekens.";return}
-  const it={id:nextId(),tekst,categorie:$("fCat").value,status:"Open",aangemaakt:new Date().toISOString(),bron:"handmatig"};
-  try{await saveItem(it);msg.className="msg ok";msg.textContent=`Klantvraag ${it.id} toegevoegd en opgeslagen.`;$("fText").value=""}
+  try{const id=await addItem(tekst,$("fCat").value);msg.className="msg ok";msg.textContent=`Klantvraag ${id} toegevoegd en opgeslagen.`;$("fText").value=""}
   catch(err){msg.className="msg err";msg.textContent="Opslaan mislukt: "+(err?.message||err?.code||"onbekende fout")}
 });
 $("suggest").addEventListener("click",async()=>{
   const msg=$("addMsg"),tekst=$("fText").value.trim();
-  if(!sample){msg.className="msg err";msg.textContent="AI is niet beschikbaar. Kies de categorie zelf.";return}
+  if(!aiOn()){msg.className="msg err";msg.textContent="AI is niet beschikbaar. Kies de categorie zelf.";return}
   if(tekst.length<3){msg.className="msg err";msg.textContent="Typ eerst een omschrijving.";return}
   const b=$("suggest");b.disabled=true;msg.className="msg";msg.textContent="AI bepaalt de categorie…";
   try{
-    const r=await sample.json(`Classificeer deze klantvraag van een elektronica-webshop in precies één categorie: Levering, Product, Terugbetaling of Overig.\nKlantvraag: """${tekst}"""\nAntwoord als JSON: {"categorie":"...","reden":"max 15 woorden, Nederlands"}`,{modelTier:"quick"});
+    const r=mode==="server"?await apiCall("/api/ai/classificeer",{method:"POST",body:JSON.stringify({tekst})}):await sample.json(`Classificeer deze klantvraag van een elektronica-webshop in precies één categorie: Levering, Product, Terugbetaling of Overig.\nKlantvraag: """${tekst}"""\nAntwoord als JSON: {"categorie":"...","reden":"max 15 woorden, Nederlands"}`,{modelTier:"quick"});
     if(!CAT[r?.categorie])throw {message:"onbruikbaar antwoord van AI"};
     $("fCat").value=r.categorie;msg.className="msg ok";msg.textContent=`AI-suggestie: ${r.categorie}. ${String(r.reden||"")}`;
   }catch(err){msg.className="msg err";msg.textContent=aiErr(err)}
@@ -389,34 +417,36 @@ const RULES="Regels: gebruik UITSLUITEND de meegegeven gegevens. Verzin geen cij
 function validIds(ids){const set=new Set(items.map(i=>i.id));return (Array.isArray(ids)?ids:[]).map(String).filter(x=>set.has(x))}
 function busy(btn,on,label){btn.disabled=on;btn.innerHTML=on?`<span class="spin"></span>${label}`:label}
 $("runAnalysis").addEventListener("click",async()=>{
-  const b=$("runAnalysis");if(!sample||!items.length)return renderAI();
+  const b=$("runAnalysis");if(!aiOn()||!items.length)return renderAI();
   busy(b,true,"Analyseren…");$("analysis").innerHTML=`<p class="msg">De AI analyseert ${items.length} klantvragen…</p>`;
   try{
+    if(mode==="server"){analysis=(await apiCall("/api/ai/analyse",{method:"POST"})).result;return}
     const r=await sample.json(`Je bent data-analist bij Volt Electronics (elektronica-webshop). Analyseer deze klantvragen en herken patronen.\n${RULES}\nGegevens (JSON):\n${JSON.stringify(dataForAI())}\nAntwoord als JSON: {"samenvatting":"2-3 zinnen","patronen":[{"titel":"kort","beschrijving":"1-2 zinnen met cijfers uit de data","ernst":"hoog|middel|laag","ids":["001"]}],"beperkingen":"wat je niet kunt concluderen uit deze data"} — maximaal 5 patronen.`,{modelTier:"default"});
     if(!r||typeof r.samenvatting!=="string"||!Array.isArray(r.patronen))throw {message:"onvolledig antwoord"};
     const val={samenvatting:r.samenvatting,beperkingen:String(r.beperkingen||""),patronen:r.patronen.slice(0,5).map(p=>({titel:String(p.titel||""),beschrijving:String(p.beschrijving||""),ernst:["hoog","middel","laag"].includes(p.ernst)?p.ernst:"middel",ids:validIds(p.ids)})),gemaakt:new Date().toISOString(),aantal:items.length};
     analysis=val;await saveAI("analyse",val);renderAI();
   }catch(err){$("analysis").innerHTML=`<div class="notice">${esc(aiErr(err))}</div>`}
-  finally{busy(b,false,"Analyseer met AI")}
+  finally{busy(b,false,"Analyseer met AI");if(mode==="server"&&analysis&&!$("analysis").querySelector(".notice"))renderAI()}
 });
 $("runReport").addEventListener("click",async()=>{
-  const b=$("runReport");if(!sample||!items.length)return renderAI();
+  const b=$("runReport");if(!aiOn()||!items.length)return renderAI();
   busy(b,true,"Rapport maken…");$("report").innerHTML=`<p class="msg">De AI schrijft aanbevelingen op basis van ${items.length} klantvragen…</p>`;
   try{
+    if(mode==="server"){report=(await apiCall("/api/ai/rapport",{method:"POST"})).result;return}
     const r=await sample.json(`Je bent bedrijfsadviseur voor Volt Electronics (elektronica-webshop). Schrijf een kort managementrapport met concrete aanbevelingen om klantproblemen te verminderen.\n${RULES}\nGegevens (JSON):\n${JSON.stringify(dataForAI())}\nAntwoord als JSON: {"samenvatting":"3 zinnen voor management","aanbevelingen":[{"prioriteit":"Hoog|Middel|Laag","actie":"concrete actie","onderbouwing":"waarom, met cijfers uit de data","effect":"verwacht effect, als hypothese","ids":["001"]}],"meetpunten":["KPI om te volgen"]} — 3 tot 5 aanbevelingen, gesorteerd op prioriteit.`,{modelTier:"complex"});
     if(!r||typeof r.samenvatting!=="string"||!Array.isArray(r.aanbevelingen))throw {message:"onvolledig antwoord"};
     const val={samenvatting:r.samenvatting,aanbevelingen:r.aanbevelingen.slice(0,5).map(a=>({prioriteit:["Hoog","Middel","Laag"].includes(a.prioriteit)?a.prioriteit:"Middel",actie:String(a.actie||""),onderbouwing:String(a.onderbouwing||""),effect:String(a.effect||""),ids:validIds(a.ids)})),meetpunten:(Array.isArray(r.meetpunten)?r.meetpunten:[]).slice(0,5).map(String),gemaakt:new Date().toISOString(),aantal:items.length};
     report=val;await saveAI("rapport",val);renderAI();
   }catch(err){$("report").innerHTML=`<div class="notice">${esc(aiErr(err))}</div>`}
-  finally{busy(b,false,"Genereer rapport")}
+  finally{busy(b,false,"Genereer rapport");if(mode==="server"&&report&&!$("report").querySelector(".notice"))renderAI()}
 });
 function metaLine(x){const stale=x.aantal!==items.length;return `<div class="meta"><span>Gemaakt ${esc(fmtT(x.gemaakt))}</span><span>Gebaseerd op ${Number(x.aantal)||0} klantvragen</span>${stale?`<span class="stale">Verouderd: er zijn nu ${items.length} vragen, voer opnieuw uit</span>`:""}</div>`}
 function idsLine(ids){return ids&&ids.length?`<div class="ids">Klantvragen: ${ids.map(esc).join(", ")}</div>`:""}
 function renderAI(){
   const ready=mode!=="loading";
-  $("aiNotice").innerHTML=ready&&!sample?`<div class="notice" style="margin-bottom:12px"><b>AI is niet beschikbaar.</b> Deze pagina kan de AI-dienst niet bereiken (bijvoorbeeld buiten Claude of zonder toestemming). Er worden geen AI-resultaten getoond of nagebootst. Alle statistieken hierboven werken wel.</div>`:"";
-  $("runAnalysis").disabled=$("runReport").disabled=!sample||!items.length;
-  const none=t=>`<div class="empty">${!ready?"Laden…":!items.length?"Geen klantvragen om te analyseren.":!sample?"Niet beschikbaar zonder AI.":t}</div>`;
+  $("aiNotice").innerHTML=ready&&!aiOn()?`<div class="notice" style="margin-bottom:12px"><b>AI is niet beschikbaar.</b> ${mode==="server"?"De server heeft geen AI-sleutel (ANTHROPIC_API_KEY) ingesteld.":"Deze pagina kan de AI-dienst niet bereiken (bijvoorbeeld buiten Claude of zonder toestemming)."} Er worden geen AI-resultaten getoond of nagebootst. Alle statistieken hierboven werken wel.</div>`:"";
+  $("runAnalysis").disabled=$("runReport").disabled=!aiOn()||!items.length;
+  const none=t=>`<div class="empty">${!ready?"Laden…":!items.length?"Geen klantvragen om te analyseren.":!aiOn()?"Niet beschikbaar zonder AI.":t}</div>`;
   if(!$("runAnalysis").querySelector(".spin"))$("analysis").innerHTML=analysis?metaLine(analysis)+`<p>${esc(analysis.samenvatting)}</p>`+analysis.patronen.map(p=>`<div class="pat ${esc(p.ernst)}"><h4>${esc(p.titel)}</h4><p>${esc(p.beschrijving)}</p>${idsLine(p.ids)}</div>`).join("")+(analysis.beperkingen?`<p class="ids">Beperkingen: ${esc(analysis.beperkingen)}</p>`:""):none("Nog geen analyse. Klik op “Analyseer met AI”.");
   if(!$("runReport").querySelector(".spin"))$("report").innerHTML=report?metaLine(report)+`<p>${esc(report.samenvatting)}</p>`+report.aanbevelingen.map(a=>`<div class="rec"><span class="prio ${esc(a.prioriteit)}">Prioriteit ${esc(a.prioriteit)}</span><h4>${esc(a.actie)}</h4><p>${esc(a.onderbouwing)}</p><p><b>Verwacht effect:</b> ${esc(a.effect)}</p>${idsLine(a.ids)}</div>`).join("")+(report.meetpunten.length?`<h4 style="margin:14px 0 6px">KPI's om te volgen</h4><ul style="margin:0;padding-left:18px;color:var(--soft);font-size:14px">${report.meetpunten.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>`:""):none("Nog geen rapport. Klik op “Genereer rapport”.");
 }
@@ -429,10 +459,10 @@ function md(){
   S.problems.forEach(p=>o+=`| ${p.tekst} | ${p.categorie} | ${p.n} | ${p.ids.join(", ")} |\n`);
   o+=`\n## AI-patroonanalyse\n\n`;
   if(analysis){o+=`_Gemaakt ${fmtT(analysis.gemaakt)}, gebaseerd op ${analysis.aantal} klantvragen${analysis.aantal!==items.length?" (verouderd: nu "+items.length+")":""}._\n\n${analysis.samenvatting}\n\n`;analysis.patronen.forEach(p=>o+=`- **${p.titel}** (ernst: ${p.ernst}): ${p.beschrijving}${p.ids.length?" [" + p.ids.join(", ")+"]":""}\n`);if(analysis.beperkingen)o+=`\nBeperkingen: ${analysis.beperkingen}\n`}
-  else o+=`Niet beschikbaar: er is nog geen AI-analyse uitgevoerd${sample?"":" (AI niet bereikbaar)"}.\n`;
+  else o+=`Niet beschikbaar: er is nog geen AI-analyse uitgevoerd${aiOn()?"":" (AI niet bereikbaar)"}.\n`;
   o+=`\n## Aanbevelingen (AI)\n\n`;
   if(report){o+=`_Gemaakt ${fmtT(report.gemaakt)}, gebaseerd op ${report.aantal} klantvragen._\n\n${report.samenvatting}\n\n`;report.aanbevelingen.forEach((a,i)=>o+=`${i+1}. **${a.actie}** (prioriteit ${a.prioriteit})\n   - Onderbouwing: ${a.onderbouwing}\n   - Verwacht effect: ${a.effect}\n`);if(report.meetpunten.length)o+=`\nKPI's om te volgen:\n${report.meetpunten.map(m=>"- "+m).join("\n")}\n`}
-  else o+=`Niet beschikbaar: er is nog geen rapport gegenereerd${sample?"":" (AI niet bereikbaar)"}.\n`;
+  else o+=`Niet beschikbaar: er is nog geen rapport gegenereerd${aiOn()?"":" (AI niet bereikbaar)"}.\n`;
   return o;
 }
 async function save(filename,data,type){
