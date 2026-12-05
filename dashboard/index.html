@@ -127,6 +127,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--soft)}
 .prio.Hoog{background:color-mix(in srgb,var(--red) 22%,transparent);color:#ff9b9b}
 .prio.Middel{background:color-mix(in srgb,var(--blue) 22%,transparent);color:var(--blue2)}
 .prio.Laag{background:var(--panel);color:var(--soft)}
+.info{border:1px solid color-mix(in srgb,var(--blue) 45%,var(--line));background:color-mix(in srgb,var(--blue) 8%,var(--panel));border-radius:10px;padding:12px 14px;font-size:14px;margin-bottom:12px}
 .notice{border:1px solid color-mix(in srgb,var(--red) 45%,var(--line));background:color-mix(in srgb,var(--red) 8%,var(--panel));border-radius:10px;padding:12px 14px;font-size:14px}
 .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r .8s linear infinite}
 @keyframes r{to{transform:rotate(360deg)}}
@@ -213,7 +214,7 @@ table{font-size:13px}
         <label for="fCat">Categorie</label>
         <div class="row">
           <select id="fCat"></select>
-          <button class="btn" type="button" id="suggest">AI-suggestie</button>
+          <button class="btn" type="button" id="suggest">Suggestie</button>
         </div>
       </div>
       <button class="btn pri" type="submit" style="width:100%">Toevoegen</button>
@@ -235,11 +236,11 @@ table{font-size:13px}
 </div></section>
 
 <section id="ai"><div class="wrap">
-  <div class="head"><div><h2>AI-analyse en aanbevelingen</h2><p>De AI krijgt alleen de klantvragen en de berekende cijfers van dit dashboard. Resultaten worden opgeslagen met tijdstip en het aantal vragen waarop ze gebaseerd zijn.</p></div></div>
+  <div class="head"><div><h2>Analyse en aanbevelingen</h2><p>De analyse gebruikt alleen de klantvragen en de berekende cijfers van dit dashboard. Resultaten worden opgeslagen met methode, tijdstip en het aantal vragen waarop ze gebaseerd zijn.</p></div></div>
   <div id="aiNotice"></div>
   <div class="aigrid">
     <div class="card ai">
-      <div class="row" style="justify-content:space-between"><h3>Patroonanalyse</h3><button class="btn pri" type="button" id="runAnalysis">Analyseer met AI</button></div>
+      <div class="row" style="justify-content:space-between"><h3>Patroonanalyse</h3><button class="btn pri" type="button" id="runAnalysis">Analyseer</button></div>
       <div id="analysis"></div>
     </div>
     <div class="card ai">
@@ -276,7 +277,6 @@ async function tryServer(){
   if(!/^https?:$/.test(location.protocol))return null;
   try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),5000);const r=await fetch("/api/status",{signal:ctl.signal});clearTimeout(t);if(!r.ok)return null;const s=await r.json();return s&&s.db?s:null}catch(e){return null}
 }
-const aiOn=()=>mode==="server"?srvAI:!!sample;
 
 /* ---------- storage ---------- */
 function loadLocal(){
@@ -299,7 +299,7 @@ async function boot(){
   const srv=await tryServer();
   if(srv){
     mode="server";srvAI=!!srv.ai;
-    setPill("pData","ok","Database (server)");setPill("pAI",srvAI?"ok":"bad",srvAI?"AI beschikbaar":"AI niet ingesteld op server");
+    setPill("pData","ok","Database (server)");setPill("pAI","ok",srvAI?"Claude AI actief":"Analyse: regelgebaseerd");
     try{await refresh()}catch(e){setPill("pData","bad","Database-fout")}
     try{const [a,r]=await Promise.all([apiCall("/api/ai/analyse"),apiCall("/api/ai/rapport")]);analysis=a.result;report=r.result}catch(e){}
     renderAI();
@@ -310,7 +310,7 @@ async function boot(){
   const get=name=>use?Promise.race([use(name).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),10000))]):Promise.resolve(null);
   const [d,s,dl]=await Promise.all([get("db"),get("sample"),get("downloads")]);
   sample=s;downloads=dl;
-  setPill("pAI",sample?"ok":"bad",sample?"AI beschikbaar":"AI niet beschikbaar");
+  setPill("pAI","ok",sample?"Claude AI actief":"Analyse: regelgebaseerd");
   if(d){
     db=d;mode="db";setPill("pData","ok","Gedeelde database");
     let first=true;
@@ -399,8 +399,8 @@ $("addForm").addEventListener("submit",async e=>{
 });
 $("suggest").addEventListener("click",async()=>{
   const msg=$("addMsg"),tekst=$("fText").value.trim();
-  if(!aiOn()){msg.className="msg err";msg.textContent="AI is niet beschikbaar. Kies de categorie zelf.";return}
   if(tekst.length<3){msg.className="msg err";msg.textContent="Typ eerst een omschrijving.";return}
+  if(method()==="regels"){const r=classifyRules(tekst);$("fCat").value=r.categorie;msg.className=r.zeker?"msg ok":"msg";msg.textContent=`Suggestie (trefwoorden): ${r.categorie}. ${r.reden}`;return}
   const b=$("suggest");b.disabled=true;msg.className="msg";msg.textContent="AI bepaalt de categorie…";
   try{
     const r=mode==="server"?await apiCall("/api/ai/classificeer",{method:"POST",body:JSON.stringify({tekst})}):await sample.json(`Classificeer deze klantvraag van een elektronica-webshop in precies één categorie: Levering, Product, Terugbetaling of Overig.\nKlantvraag: """${tekst}"""\nAntwoord als JSON: {"categorie":"...","reden":"max 15 woorden, Nederlands"}`,{modelTier:"quick"});
@@ -411,43 +411,115 @@ $("suggest").addEventListener("click",async()=>{
 });
 function aiErr(err){const c=err?.code;return c==="not_granted"?"AI-toegang is geweigerd voor deze pagina.":c==="rate_limited"?"AI is even overbelast. Probeer het over een minuut opnieuw.":"AI-fout: "+(err?.message||c||"onbekend")+". Er is geen resultaat getoond."}
 
-/* ---------- AI ---------- */
+/* ---------- regelgebaseerde analyse-engine (geen taalmodel, geen API-sleutel) ---------- */
+const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+const THEMES=[
+  {k:"niet ontvangen",cat:"Levering",w:["niet ontvangen","nooit ontvangen","niet aangekomen","nooit aangekomen","niet bezorgd","niet geleverd","kwijt","zoek"]},
+  {k:"te late levering",cat:"Levering",w:["te laat","vertraging","vertraagd","duurt lang","nog niet binnen","later dan"]},
+  {k:"verkeerd product geleverd",cat:"Levering",w:["verkeerd","verkeerde","ander product","fout product"]},
+  {k:"defect product",cat:"Product",w:["werkt niet","kapot","defect","stuk","gebroken","beschadigd","doet het niet","valt uit"]},
+  {k:"terugbetaling blijft uit",cat:"Terugbetaling",w:["geld niet terug","niet teruggekregen","terugbetaling","terugbetaald","geld terug","refund","terugstorting"]}
+];
+const PRODUCTS=[["TV",["tv","televisie"]],["laptop",["laptop","notebook"]],["telefoon",["telefoon","smartphone","gsm","iphone"]],["tablet",["tablet","ipad"]],["koptelefoon",["koptelefoon","oordopjes","headset"]],["monitor",["monitor","beeldscherm"]],["printer",["printer"]],["camera",["camera"]],["spelcomputer",["console","playstation","xbox","switch"]]];
+const CATWORDS={Levering:["bestelling","pakket","bezorg","levering","geleverd","verzend","track"],Product:["werkt","scherm","batterij","accu","product kapot"],Terugbetaling:["geld","betaal","terugbetaling","refund","retour"]};
+function themeOf(t){const n=norm(t);return THEMES.find(th=>th.w.some(w=>n.includes(w)))||null}
+function productsOf(t){const n=norm(t);return PRODUCTS.filter(([,ws])=>ws.some(w=>new RegExp("\\b"+w+"\\b").test(n))).map(([p])=>p)}
+function classifyRules(t){
+  const n=norm(t),score={Levering:0,Product:0,Terugbetaling:0},hits=[];
+  THEMES.forEach(th=>th.w.forEach(w=>{if(n.includes(w)){score[th.cat]+=2;hits.push(w)}}));
+  Object.entries(CATWORDS).forEach(([c,ws])=>ws.forEach(w=>{if(n.includes(w)){score[c]+=1;hits.push(w)}}));
+  if(productsOf(t).length){score.Product+=1;hits.push(...productsOf(t))}
+  const best=Object.entries(score).sort((a,b)=>b[1]-a[1]);
+  if(!best[0][1])return {categorie:"Overig",reden:"Geen bekende trefwoorden gevonden; controleer zelf.",zeker:false};
+  if(best[0][1]===best[1][1])return {categorie:best[0][0],reden:`Twijfel tussen ${best[0][0]} en ${best[1][0]} (trefwoorden: ${[...new Set(hits)].join(", ")}); controleer zelf.`,zeker:false};
+  return {categorie:best[0][0],reden:`Herkende trefwoorden: ${[...new Set(hits)].join(", ")}.`,zeker:true};
+}
+const lvl=(n,t)=>{const p=n/t;return p>=.3?"hoog":p>=.15?"middel":"laag"};
+function themeCounts(list){
+  const m=new Map();let none=[];
+  list.forEach(i=>{const th=themeOf(i.tekst);if(!th){none.push(i.id);return}(m.get(th.k)||m.set(th.k,{th,ids:[]}).get(th.k)).ids.push(i.id)});
+  return {themes:[...m.values()].sort((a,b)=>b.ids.length-a.ids.length),none};
+}
+function analyseRules(list){
+  const S=stats(list),T=S.total,{themes,none}=themeCounts(list),pats=[];
+  const top=Object.entries(S.byCat).sort((a,b)=>b[1]-a[1])[0];
+  const topIds=list.filter(i=>i.categorie===top[0]).map(i=>i.id);
+  pats.push({titel:`${top[0]} is de grootste probleemcategorie`,beschrijving:`${top[1]} van de ${T} klantvragen (${pct(top[1],T)}%) vallen onder ${top[0]}.`,ernst:pct(top[1],T)>=50?"hoog":pct(top[1],T)>=30?"middel":"laag",ids:topIds});
+  themes.filter(x=>x.ids.length>=2).slice(0,2).forEach(x=>pats.push({titel:`Terugkerend thema: ${x.th.k}`,beschrijving:`${x.ids.length} meldingen (${pct(x.ids.length,T)}%) gaan over ${x.th.k} (categorie ${x.th.cat}).`,ernst:lvl(x.ids.length,T),ids:x.ids}));
+  const prod={};list.filter(i=>i.categorie==="Product"||themeOf(i.tekst)?.cat==="Product").forEach(i=>productsOf(i.tekst).forEach(p=>(prod[p]||(prod[p]=[])).push(i.id)));
+  const pl=Object.entries(prod).sort((a,b)=>b[1].length-a[1].length);
+  if(pl.length)pats.push({titel:"Productklachten per productsoort",beschrijving:pl.map(([p,ids])=>`${p}: ${ids.length}×`).join(", ")+(pl[0][1].length>=2?`. ${pl[0][0]} komt meer dan één keer terug.`:"."),ernst:pl[0][1].length>=2?"middel":"laag",ids:pl.flatMap(([,ids])=>ids)});
+  if(T&&S.open/T>=.75)pats.push({titel:"Achterstand in opvolging",beschrijving:`${S.open} van ${T} vragen (${pct(S.open,T)}%) staan nog open.`,ernst:"middel",ids:[]});
+  const tt=themes[0];
+  return {samenvatting:`${T} klantvragen geanalyseerd. ${top[0]} is met ${pct(top[1],T)}% de grootste categorie${tt?`; het vaakst terugkerende thema is ${tt.th.k} (${tt.ids.length}×)`:""}. ${pct(S.open,T)}% van de vragen staat nog open.`,
+    patronen:pats.slice(0,5),
+    beperkingen:`Gebaseerd op ${T} vragen met alleen omschrijving, categorie en status: geen datums, klant- of ordergegevens, dus geen trends in de tijd en geen vastgestelde oorzaken. Thema's worden herkend aan trefwoorden${none.length?`; ${none.length} vraag/vragen zonder herkend trefwoord (${none.join(", ")}) tellen niet mee in de thema's`:""}.`};
+}
+const ACTIONS={
+  "te late levering":{a:"Maak afspraken over levertijden met de vervoerder en stuur klanten automatisch een update bij vertraging",e:"Mogelijk minder vragen over te late bestellingen en minder ongeruste klanten."},
+  "niet ontvangen":{a:"Onderzoek zoekgeraakte pakketten per vervoerder en vraag een bezorgbewijs (foto of handtekening)",e:"Mogelijk sneller afhandelen van 'niet ontvangen'-meldingen en minder verloren pakketten."},
+  "verkeerd product geleverd":{a:"Voeg een scancontrole toe bij het inpakken van bestellingen",e:"Mogelijk minder verkeerde leveringen en daardoor minder retouren."},
+  "defect product":{a:"Registreer defecten per product en bespreek terugkerende defecten met de leverancier",e:"Mogelijk minder productklachten en betere keuzes in het assortiment."},
+  "terugbetaling blijft uit":{a:"Automatiseer terugbetalingen en communiceer een vaste termijn aan de klant",e:"Mogelijk minder herhaalde vragen over geld dat nog niet terug is."}
+};
+function reportRules(list){
+  const S=stats(list),T=S.total,{themes}=themeCounts(list),recs=[];
+  themes.forEach(x=>{const A=ACTIONS[x.th.k];if(!A)return;const n=x.ids.length,p=pct(n,T);let actie=A.a;
+    if(x.th.k==="defect product"){const c={};list.filter(i=>x.ids.includes(i.id)).forEach(i=>productsOf(i.tekst).forEach(pr=>c[pr]=(c[pr]||0)+1));const t=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];if(t&&t[1]>=2)actie+=`, te beginnen bij ${t[0]} (${t[1]}×)`}
+    recs.push({prioriteit:p>=30?"Hoog":p>=15?"Middel":"Laag",actie,onderbouwing:`${n} van de ${T} klantvragen (${p}%) gaan over ${x.th.k}.`,effect:A.e,ids:x.ids,n})});
+  if(T&&S.open/T>=.5)recs.push({prioriteit:S.open/T>=.75?"Hoog":"Middel",actie:"Wijs elke nieuwe klantvraag binnen 24 uur toe aan een medewerker en volg open vragen wekelijks op",onderbouwing:`${S.open} van de ${T} vragen (${pct(S.open,T)}%) staan nog open.`,effect:"Mogelijk snellere afhandeling en hogere klanttevredenheid.",ids:[],n:-1});
+  const order={Hoog:0,Middel:1,Laag:2};recs.sort((a,b)=>order[a.prioriteit]-order[b.prioriteit]||b.n-a.n);
+  const top=Object.entries(S.byCat).sort((a,b)=>b[1]-a[1])[0];
+  const r=recs.slice(0,5).map(({n,...x})=>x);
+  return {samenvatting:`Van de ${T} klantvragen gaat ${pct(top[1],T)}% over ${top[0]}. ${r.length?`De belangrijkste aanbeveling is: ${r[0].actie.charAt(0).toLowerCase()+r[0].actie.slice(1)}.`:"Er zijn te weinig herkende thema's voor concrete aanbevelingen."} Alle aanbevelingen volgen uit vaste regels op basis van de getelde thema's; het verwachte effect is een hypothese.`,
+    aanbevelingen:r,
+    meetpunten:[`Leveringsproblemen per week (nu in totaal: ${S.byCat.Levering})`,`Productklachten per productsoort (nu: ${S.byCat.Product})`,`Aandeel open klantvragen (nu: ${pct(S.open,T)}%)`,`Terugbetalingsvragen (nu: ${S.byCat.Terugbetaling}); doorlooptijd nog niet gemeten`]};
+}
+
+/* ---------- AI / analyse uitvoeren ---------- */
+const method=()=>mode==="server"?(srvAI?"claude":"regels"):(sample?"claude":"regels");
+const METHOD_LABEL={claude:"Claude AI",regels:"Regelgebaseerde analyse (geen taalmodel)"};
 function dataForAI(){const S=stats(items);return {aantal:S.total,perCategorie:S.byCat,open:S.open,problemen:S.problems.map(p=>({probleem:p.tekst,categorie:p.categorie,aantal:p.n,ids:p.ids})),klantvragen:items.map(i=>({id:i.id,tekst:i.tekst,categorie:i.categorie,status:i.status||"Open"}))}}
 const RULES="Regels: gebruik UITSLUITEND de meegegeven gegevens. Verzin geen cijfers, klanten, oorzaken als feit, of klantvragen. Noem alleen ids die in de gegevens staan. Als de gegevens te beperkt zijn voor een conclusie, zeg dat expliciet. Mogelijke oorzaken formuleer je als hypothese ('mogelijk'). Schrijf in het Nederlands, zakelijk en bondig.";
 function validIds(ids){const set=new Set(items.map(i=>i.id));return (Array.isArray(ids)?ids:[]).map(String).filter(x=>set.has(x))}
 function busy(btn,on,label){btn.disabled=on;btn.innerHTML=on?`<span class="spin"></span>${label}`:label}
+async function storeResult(kind,val){if(mode==="server")await apiCall("/api/ai/"+kind,{method:"PUT",body:JSON.stringify({result:val})});else await saveAI(kind,val)}
 $("runAnalysis").addEventListener("click",async()=>{
-  const b=$("runAnalysis");if(!aiOn()||!items.length)return renderAI();
-  busy(b,true,"Analyseren…");$("analysis").innerHTML=`<p class="msg">De AI analyseert ${items.length} klantvragen…</p>`;
+  const b=$("runAnalysis");if(!items.length)return renderAI();
+  busy(b,true,"Analyseren…");$("analysis").innerHTML=`<p class="msg">${items.length} klantvragen worden geanalyseerd…</p>`;
+  let ok=false;
   try{
-    if(mode==="server"){analysis=(await apiCall("/api/ai/analyse",{method:"POST"})).result;return}
+    if(method()==="regels"){analysis={...analyseRules(items),gemaakt:new Date().toISOString(),aantal:items.length,methode:"regels"};await storeResult("analyse",analysis);ok=true;return}
+    if(mode==="server"){analysis=(await apiCall("/api/ai/analyse",{method:"POST"})).result;ok=true;return}
     const r=await sample.json(`Je bent data-analist bij Volt Electronics (elektronica-webshop). Analyseer deze klantvragen en herken patronen.\n${RULES}\nGegevens (JSON):\n${JSON.stringify(dataForAI())}\nAntwoord als JSON: {"samenvatting":"2-3 zinnen","patronen":[{"titel":"kort","beschrijving":"1-2 zinnen met cijfers uit de data","ernst":"hoog|middel|laag","ids":["001"]}],"beperkingen":"wat je niet kunt concluderen uit deze data"} — maximaal 5 patronen.`,{modelTier:"default"});
     if(!r||typeof r.samenvatting!=="string"||!Array.isArray(r.patronen))throw {message:"onvolledig antwoord"};
-    const val={samenvatting:r.samenvatting,beperkingen:String(r.beperkingen||""),patronen:r.patronen.slice(0,5).map(p=>({titel:String(p.titel||""),beschrijving:String(p.beschrijving||""),ernst:["hoog","middel","laag"].includes(p.ernst)?p.ernst:"middel",ids:validIds(p.ids)})),gemaakt:new Date().toISOString(),aantal:items.length};
-    analysis=val;await saveAI("analyse",val);renderAI();
+    analysis={samenvatting:r.samenvatting,beperkingen:String(r.beperkingen||""),patronen:r.patronen.slice(0,5).map(p=>({titel:String(p.titel||""),beschrijving:String(p.beschrijving||""),ernst:["hoog","middel","laag"].includes(p.ernst)?p.ernst:"middel",ids:validIds(p.ids)})),gemaakt:new Date().toISOString(),aantal:items.length,methode:"claude"};
+    await saveAI("analyse",analysis);ok=true;
   }catch(err){$("analysis").innerHTML=`<div class="notice">${esc(aiErr(err))}</div>`}
-  finally{busy(b,false,"Analyseer met AI");if(mode==="server"&&analysis&&!$("analysis").querySelector(".notice"))renderAI()}
+  finally{busy(b,false,"Analyseer");if(ok)renderAI()}
 });
 $("runReport").addEventListener("click",async()=>{
-  const b=$("runReport");if(!aiOn()||!items.length)return renderAI();
-  busy(b,true,"Rapport maken…");$("report").innerHTML=`<p class="msg">De AI schrijft aanbevelingen op basis van ${items.length} klantvragen…</p>`;
+  const b=$("runReport");if(!items.length)return renderAI();
+  busy(b,true,"Rapport maken…");$("report").innerHTML=`<p class="msg">Aanbevelingen worden opgesteld op basis van ${items.length} klantvragen…</p>`;
+  let ok=false;
   try{
-    if(mode==="server"){report=(await apiCall("/api/ai/rapport",{method:"POST"})).result;return}
+    if(method()==="regels"){report={...reportRules(items),gemaakt:new Date().toISOString(),aantal:items.length,methode:"regels"};await storeResult("rapport",report);ok=true;return}
+    if(mode==="server"){report=(await apiCall("/api/ai/rapport",{method:"POST"})).result;ok=true;return}
     const r=await sample.json(`Je bent bedrijfsadviseur voor Volt Electronics (elektronica-webshop). Schrijf een kort managementrapport met concrete aanbevelingen om klantproblemen te verminderen.\n${RULES}\nGegevens (JSON):\n${JSON.stringify(dataForAI())}\nAntwoord als JSON: {"samenvatting":"3 zinnen voor management","aanbevelingen":[{"prioriteit":"Hoog|Middel|Laag","actie":"concrete actie","onderbouwing":"waarom, met cijfers uit de data","effect":"verwacht effect, als hypothese","ids":["001"]}],"meetpunten":["KPI om te volgen"]} — 3 tot 5 aanbevelingen, gesorteerd op prioriteit.`,{modelTier:"complex"});
     if(!r||typeof r.samenvatting!=="string"||!Array.isArray(r.aanbevelingen))throw {message:"onvolledig antwoord"};
-    const val={samenvatting:r.samenvatting,aanbevelingen:r.aanbevelingen.slice(0,5).map(a=>({prioriteit:["Hoog","Middel","Laag"].includes(a.prioriteit)?a.prioriteit:"Middel",actie:String(a.actie||""),onderbouwing:String(a.onderbouwing||""),effect:String(a.effect||""),ids:validIds(a.ids)})),meetpunten:(Array.isArray(r.meetpunten)?r.meetpunten:[]).slice(0,5).map(String),gemaakt:new Date().toISOString(),aantal:items.length};
-    report=val;await saveAI("rapport",val);renderAI();
+    report={samenvatting:r.samenvatting,aanbevelingen:r.aanbevelingen.slice(0,5).map(a=>({prioriteit:["Hoog","Middel","Laag"].includes(a.prioriteit)?a.prioriteit:"Middel",actie:String(a.actie||""),onderbouwing:String(a.onderbouwing||""),effect:String(a.effect||""),ids:validIds(a.ids)})),meetpunten:(Array.isArray(r.meetpunten)?r.meetpunten:[]).slice(0,5).map(String),gemaakt:new Date().toISOString(),aantal:items.length,methode:"claude"};
+    await saveAI("rapport",report);ok=true;
   }catch(err){$("report").innerHTML=`<div class="notice">${esc(aiErr(err))}</div>`}
-  finally{busy(b,false,"Genereer rapport");if(mode==="server"&&report&&!$("report").querySelector(".notice"))renderAI()}
+  finally{busy(b,false,"Genereer rapport");if(ok)renderAI()}
 });
-function metaLine(x){const stale=x.aantal!==items.length;return `<div class="meta"><span>Gemaakt ${esc(fmtT(x.gemaakt))}</span><span>Gebaseerd op ${Number(x.aantal)||0} klantvragen</span>${stale?`<span class="stale">Verouderd: er zijn nu ${items.length} vragen, voer opnieuw uit</span>`:""}</div>`}
+function metaLine(x){const stale=x.aantal!==items.length;return `<div class="meta"><span>Methode: ${esc(METHOD_LABEL[x.methode]||METHOD_LABEL.claude)}</span><span>Gemaakt ${esc(fmtT(x.gemaakt))}</span><span>Gebaseerd op ${Number(x.aantal)||0} klantvragen</span>${stale?`<span class="stale">Verouderd: er zijn nu ${items.length} vragen, voer opnieuw uit</span>`:""}</div>`}
 function idsLine(ids){return ids&&ids.length?`<div class="ids">Klantvragen: ${ids.map(esc).join(", ")}</div>`:""}
 function renderAI(){
   const ready=mode!=="loading";
-  $("aiNotice").innerHTML=ready&&!aiOn()?`<div class="notice" style="margin-bottom:12px"><b>AI is niet beschikbaar.</b> ${mode==="server"?"De server heeft geen AI-sleutel (ANTHROPIC_API_KEY) ingesteld.":"Deze pagina kan de AI-dienst niet bereiken (bijvoorbeeld buiten Claude of zonder toestemming)."} Er worden geen AI-resultaten getoond of nagebootst. Alle statistieken hierboven werken wel.</div>`:"";
-  $("runAnalysis").disabled=$("runReport").disabled=!aiOn()||!items.length;
-  const none=t=>`<div class="empty">${!ready?"Laden…":!items.length?"Geen klantvragen om te analyseren.":!aiOn()?"Niet beschikbaar zonder AI.":t}</div>`;
-  if(!$("runAnalysis").querySelector(".spin"))$("analysis").innerHTML=analysis?metaLine(analysis)+`<p>${esc(analysis.samenvatting)}</p>`+analysis.patronen.map(p=>`<div class="pat ${esc(p.ernst)}"><h4>${esc(p.titel)}</h4><p>${esc(p.beschrijving)}</p>${idsLine(p.ids)}</div>`).join("")+(analysis.beperkingen?`<p class="ids">Beperkingen: ${esc(analysis.beperkingen)}</p>`:""):none("Nog geen analyse. Klik op “Analyseer met AI”.");
+  $("aiNotice").innerHTML=ready&&method()==="regels"?`<div class="info"><b>Analyse zonder AI-taalmodel.</b> Er is geen AI-dienst gekoppeld, dus analyse, aanbevelingen en categorie-suggesties komen uit een vaste regelset: trefwoordherkenning en tellingen op de echte klantvragen. Er wordt niets verzonnen; elk resultaat toont welke vragen het onderbouwen.</div>`:"";
+  $("runAnalysis").disabled=$("runReport").disabled=!ready||!items.length;
+  const none=t=>`<div class="empty">${!ready?"Laden…":!items.length?"Geen klantvragen om te analyseren.":t}</div>`;
+  if(!$("runAnalysis").querySelector(".spin"))$("analysis").innerHTML=analysis?metaLine(analysis)+`<p>${esc(analysis.samenvatting)}</p>`+analysis.patronen.map(p=>`<div class="pat ${esc(p.ernst)}"><h4>${esc(p.titel)}</h4><p>${esc(p.beschrijving)}</p>${idsLine(p.ids)}</div>`).join("")+(analysis.beperkingen?`<p class="ids">Beperkingen: ${esc(analysis.beperkingen)}</p>`:""):none("Nog geen analyse. Klik op “Analyseer”.");
   if(!$("runReport").querySelector(".spin"))$("report").innerHTML=report?metaLine(report)+`<p>${esc(report.samenvatting)}</p>`+report.aanbevelingen.map(a=>`<div class="rec"><span class="prio ${esc(a.prioriteit)}">Prioriteit ${esc(a.prioriteit)}</span><h4>${esc(a.actie)}</h4><p>${esc(a.onderbouwing)}</p><p><b>Verwacht effect:</b> ${esc(a.effect)}</p>${idsLine(a.ids)}</div>`).join("")+(report.meetpunten.length?`<h4 style="margin:14px 0 6px">KPI's om te volgen</h4><ul style="margin:0;padding-left:18px;color:var(--soft);font-size:14px">${report.meetpunten.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>`:""):none("Nog geen rapport. Klik op “Genereer rapport”.");
 }
 
@@ -457,12 +529,12 @@ function md(){
   const S=stats(items),d=new Date();
   let o=`# Klantinzicht-rapport Volt Electronics\n\nDatum: ${d.toLocaleDateString("nl-NL",{day:"numeric",month:"long",year:"numeric"})}\n\n## Kerncijfers\n\n| Meting | Aantal | Aandeel |\n|---|---|---|\n| Totaal klantvragen | ${S.total} | 100% |\n| Productklachten | ${S.byCat.Product} | ${pct(S.byCat.Product,S.total)}% |\n| Leveringsproblemen | ${S.byCat.Levering} | ${pct(S.byCat.Levering,S.total)}% |\n| Terugbetalingen | ${S.byCat.Terugbetaling} | ${pct(S.byCat.Terugbetaling,S.total)}% |\n| Overig | ${S.byCat.Overig} | ${pct(S.byCat.Overig,S.total)}% |\n| Nog open | ${S.open} | ${pct(S.open,S.total)}% |\n\n## Meest voorkomende problemen\n\n| Probleem | Categorie | Aantal | Klantvragen |\n|---|---|---|---|\n`;
   S.problems.forEach(p=>o+=`| ${p.tekst} | ${p.categorie} | ${p.n} | ${p.ids.join(", ")} |\n`);
-  o+=`\n## AI-patroonanalyse\n\n`;
-  if(analysis){o+=`_Gemaakt ${fmtT(analysis.gemaakt)}, gebaseerd op ${analysis.aantal} klantvragen${analysis.aantal!==items.length?" (verouderd: nu "+items.length+")":""}._\n\n${analysis.samenvatting}\n\n`;analysis.patronen.forEach(p=>o+=`- **${p.titel}** (ernst: ${p.ernst}): ${p.beschrijving}${p.ids.length?" [" + p.ids.join(", ")+"]":""}\n`);if(analysis.beperkingen)o+=`\nBeperkingen: ${analysis.beperkingen}\n`}
-  else o+=`Niet beschikbaar: er is nog geen AI-analyse uitgevoerd${aiOn()?"":" (AI niet bereikbaar)"}.\n`;
-  o+=`\n## Aanbevelingen (AI)\n\n`;
-  if(report){o+=`_Gemaakt ${fmtT(report.gemaakt)}, gebaseerd op ${report.aantal} klantvragen._\n\n${report.samenvatting}\n\n`;report.aanbevelingen.forEach((a,i)=>o+=`${i+1}. **${a.actie}** (prioriteit ${a.prioriteit})\n   - Onderbouwing: ${a.onderbouwing}\n   - Verwacht effect: ${a.effect}\n`);if(report.meetpunten.length)o+=`\nKPI's om te volgen:\n${report.meetpunten.map(m=>"- "+m).join("\n")}\n`}
-  else o+=`Niet beschikbaar: er is nog geen rapport gegenereerd${aiOn()?"":" (AI niet bereikbaar)"}.\n`;
+  o+=`\n## Patroonanalyse\n\n`;
+  if(analysis){o+=`_Methode: ${METHOD_LABEL[analysis.methode]||METHOD_LABEL.claude}. Gemaakt ${fmtT(analysis.gemaakt)}, gebaseerd op ${analysis.aantal} klantvragen${analysis.aantal!==items.length?" (verouderd: nu "+items.length+")":""}._\n\n${analysis.samenvatting}\n\n`;analysis.patronen.forEach(p=>o+=`- **${p.titel}** (ernst: ${p.ernst}): ${p.beschrijving}${p.ids.length?" [" + p.ids.join(", ")+"]":""}\n`);if(analysis.beperkingen)o+=`\nBeperkingen: ${analysis.beperkingen}\n`}
+  else o+=`Nog geen analyse uitgevoerd.\n`;
+  o+=`\n## Aanbevelingen\n\n`;
+  if(report){o+=`_Methode: ${METHOD_LABEL[report.methode]||METHOD_LABEL.claude}. Gemaakt ${fmtT(report.gemaakt)}, gebaseerd op ${report.aantal} klantvragen._\n\n${report.samenvatting}\n\n`;report.aanbevelingen.forEach((a,i)=>o+=`${i+1}. **${a.actie}** (prioriteit ${a.prioriteit})\n   - Onderbouwing: ${a.onderbouwing}\n   - Verwacht effect: ${a.effect}\n`);if(report.meetpunten.length)o+=`\nKPI's om te volgen:\n${report.meetpunten.map(m=>"- "+m).join("\n")}\n`}
+  else o+=`Nog geen rapport gegenereerd.\n`;
   return o;
 }
 async function save(filename,data,type){

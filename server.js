@@ -151,6 +151,16 @@ async function api(req, res, path) {
     const { rows } = await pool.query("SELECT data FROM ai_resultaten WHERE soort=$1", [ai[1]]);
     return send(res, 200, { result: rows[0]?.data || null });
   }
+  // Resultaat van de regelgebaseerde analyse (berekend in de browser, zonder taalmodel) opslaan.
+  if (ai && req.method === "PUT") {
+    const b = await readJson(req);
+    const r = b.result;
+    const listKey = ai[1] === "analyse" ? "patronen" : "aanbevelingen";
+    if (!r || typeof r !== "object" || r.methode !== "regels" || typeof r.samenvatting !== "string" || !Array.isArray(r[listKey])) throw bad("Ongeldig analyseresultaat.");
+    const result = { ...r, gemaakt: new Date().toISOString() };
+    await pool.query("INSERT INTO ai_resultaten (soort, data, gemaakt) VALUES ($1,$2,now()) ON CONFLICT (soort) DO UPDATE SET data=EXCLUDED.data, gemaakt=now()", [ai[1], result]);
+    return send(res, 200, { result });
+  }
   if ((ai || path === "/api/ai/classificeer") && req.method === "POST") {
     if (!anthropic) return send(res, 503, { error: "AI is niet ingesteld op de server (ANTHROPIC_API_KEY ontbreekt)." });
     const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
@@ -165,7 +175,7 @@ async function api(req, res, path) {
     const items = await allItems();
     if (!items.length) throw bad("Geen klantvragen om te analyseren.");
     const out = ai[1] === "analyse" ? await runAnalyse(items) : await runRapport(items);
-    const result = { ...out, gemaakt: new Date().toISOString(), aantal: items.length, model: MODEL };
+    const result = { ...out, gemaakt: new Date().toISOString(), aantal: items.length, model: MODEL, methode: "claude" };
     await pool.query("INSERT INTO ai_resultaten (soort, data, gemaakt) VALUES ($1,$2,now()) ON CONFLICT (soort) DO UPDATE SET data=EXCLUDED.data, gemaakt=now()", [ai[1], result]);
     return send(res, 200, { result });
   }
