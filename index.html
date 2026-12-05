@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Volt Klantenservice</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a working support chat for a webshop
+   IDEA the chat window of an electronics webshop, with the source of every answer shown like a receipt
+   PICTURE the live chat itself, large, opening mid-conversation
+   COLOUR white ground, near-black ink, electric blue, volt-lime accent
+   TYPE Space Grotesk 700 + Inter
+   LAYOUT laptop: chat left (wide), knowledge panel right; phone: title, chat, panel below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0d14);--ink:light-dark(#0e1116,#eef0f7);--soft:light-dark(#5b6170,#a3a9b8);--line:light-dark(#e2e5ee,#262a38);--panel:light-dark(#f6f7fb,#131622);--blue:light-dark(#2340ff,#7d8cff);--onblue:#ffffff;--lime:#d7ff3a;--onlime:#10140a;--warn:light-dark(#b4440e,#ff9a62);--ok:light-dark(#137a3e,#5fd98f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}
+h2{font-size:18px;margin-bottom:10px}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
+.top p{margin:6px 0 0;color:var(--soft);max-width:60ch}
+.stats{display:flex;gap:20px}
+.stat b{display:block;font:700 28px/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--soft)}
+.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:start}
+.chat{border:1px solid var(--line);border-radius:18px;display:flex;flex-direction:column;height:min(680px,78svh);overflow:hidden;background:var(--bg)}
+.chead{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--blue);color:var(--onblue)}
+.av{width:40px;height:40px;border-radius:12px;background:var(--lime);display:grid;place-items:center;flex:none}
+.chead b{font:700 18px "Space Grotesk",sans-serif;display:block}
+.chead small{font-size:13px;opacity:.85}
+.reset{margin-left:auto;background:transparent;color:var(--onblue);border:1px solid color-mix(in srgb,var(--onblue) 50%,transparent);border-radius:10px;padding:8px 12px;font:500 14px Inter,sans-serif;cursor:pointer}
+.reset:hover{background:color-mix(in srgb,var(--onblue) 15%,transparent)}
+.log{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:86%;padding:10px 14px;border-radius:16px;overflow-wrap:anywhere}
+.msg p{margin:0 0 6px}.msg p:last-child{margin:0}
+.msg ul{margin:4px 0 6px;padding-left:20px}
+.bot{background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
+.user{background:var(--blue);color:var(--onblue);border-bottom-right-radius:4px;align-self:flex-end}
+.src{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--soft);border-top:1px dashed var(--line);padding-top:6px;width:100%}
+.src i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.src.esc i{background:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;font:500 14px Inter,sans-serif;cursor:pointer;min-height:36px}
+.chip:hover,.chip:focus-visible{border-color:var(--blue);color:var(--blue);outline:none}
+form{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+#q{flex:1;font:16px Inter,sans-serif;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+#q:focus{outline:2px solid var(--blue);outline-offset:-1px}
+.send{background:var(--lime);color:var(--onlime);border:0;border-radius:12px;padding:0 18px;font:700 15px "Space Grotesk",sans-serif;cursor:pointer;min-height:46px}
+.send:active{transform:translateY(1px)}
+.typing{display:flex;gap:4px;padding:14px}
+.typing span{width:7px;height:7px;border-radius:50%;background:var(--soft);animation:b 1s infinite}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.typing span{animation:none}}
+.side{display:flex;flex-direction:column;gap:16px}
+.card{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--panel)}
+.kb{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.kb li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;font-size:14px;border:1px solid transparent;transition:background .3s}
+.kb li small{color:var(--soft);white-space:nowrap}
+.kb li.hit{background:var(--lime);color:var(--onlime);border-color:var(--lime)}
+.kb li.hit small{color:var(--onlime)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--soft);font-size:13px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:13px;color:var(--soft);margin:8px 0 0}
+.un{margin:0;padding-left:18px;font-size:14px}
+.un:empty::before{content:"Nog geen. Probeer: “Hebben jullie een winkel in Gent?”";color:var(--soft);margin-left:-18px}
+.rules{margin:0;padding-left:18px;font-size:14px}
+.rules li{margin-bottom:4px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start}.chat{height:min(720px,82svh)}}
+@media(max-width:600px){
+.band{padding-block:16px}
+.top{margin-bottom:14px;gap:10px}
+.top p{font-size:15px}
+.stats{gap:16px}
+.stat b{font-size:22px;display:inline;margin-right:6px}
+.chat{height:calc(100svh - 32px);min-height:480px;border-radius:14px}
+.chead{padding:10px 12px;gap:10px}
+.av{width:34px;height:34px;border-radius:10px}
+.chead small{display:none}
+.reset{padding:6px 10px;font-size:13px}
+.log{padding:14px 12px;gap:10px}
+.msg{max-width:92%;padding:9px 12px;font-size:15px}
+.chips{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;padding:8px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;white-space:nowrap;scroll-snap-align:start}
+form{padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+.send{padding:0 14px}
+.card{padding:14px}
+.kb li{flex-wrap:wrap;gap:2px 10px}
+}
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="top">
+    <div>
+      <h1>Volt, de klantenservice-assistent</h1>
+      <p>Werkend prototype voor de webshop ElektroShop. Volt antwoordt alleen vanuit de kennisbank en het (demo-)ordersysteem en stuurt alles wat hij niet weet door naar een medewerker.</p>
+    </div>
+    <div class="stats" aria-label="Statistieken">
+      <div class="stat"><b id="sA">0</b><span>beantwoord</span></div>
+      <div class="stat"><b id="sE">0</b><span>doorgestuurd</span></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="chat" aria-label="Chat met Volt">
+      <div class="chead">
+        <div class="av" aria-hidden="true"><svg width="22" height="26" viewBox="0 0 22 26"><path d="M13 0 1 15h8l-2 11L21 10h-8z" fill="#10140a"/></svg></div>
+        <div><b>Volt</b><small>AI-assistent · antwoordt meteen</small></div>
+        <button class="reset" id="reset" type="button">Opnieuw</button>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form id="f" autocomplete="off">
+        <input id="q" type="text" placeholder="Stel je vraag…" aria-label="Je vraag">
+        <button class="send" type="submit">Stuur</button>
+      </form>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <h2>Kennisbank (bronnen)</h2>
+        <ul class="kb" id="kb"></ul>
+        <p class="note">De bron die Volt gebruikt, licht op. Staat iets niet in de kennisbank, dan verzint Volt niets.</p>
+      </div>
+      <div class="card">
+        <h2>Test-bestellingen</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Ordernr.</th><th>Postcode</th><th>Status</th></tr></thead>
+          <tbody id="orders"></tbody>
+        </table></div>
+        <p class="note">Voorbeelddata. Volt toont een bestelling pas als ordernummer én postcode kloppen.</p>
+      </div>
+      <div class="card">
+        <h2>Onbeantwoorde vragen</h2>
+        <ol class="un" id="un"></ol>
+        <p class="note">Deze lijst bekijkt de eigenaar wekelijks om de kennisbank aan te vullen.</p>
+      </div>
+      <div class="card">
+        <h2>Regels van Volt</h2>
+        <ol class="rules">
+          <li>Antwoord alleen uit de kennisbank of het ordersysteem.</li>
+          <li>Persoonlijke gegevens pas na controle van ordernummer + postcode.</li>
+          <li>Geen beloftes over korting, terugbetaling of uitzonderingen.</li>
+          <li>Niet zeker? Eerlijk zeggen en doorsturen naar een medewerker.</li>
+          <li>Klacht, defect of vraag om een mens: direct doorsturen.</li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+{
+const KB={
+  levering:{t:"Verzendbeleid",d:"1 nov 2026"},
+  retour:{t:"Retourbeleid",d:"1 nov 2026"},
+  betalen:{t:"Betaalmethodes",d:"15 okt 2026"},
+  contact:{t:"Contactgegevens",d:"15 okt 2026"},
+  order:{t:"Ordersysteem (live)",d:"real-time"}
+};
+const ORDERS=[
+  {nr:"100482",pc:"3512AB",item:"Sony WH-1000XM5 koptelefoon",st:"Verzonden",info:"is op dinsdag 2 december verzonden met PostNL. Volgens de track-and-trace wordt het pakket <b>morgen tussen 14:00 en 17:00</b> bezorgd.",tt:"3SPOST1004823"},
+  {nr:"100517",pc:"1011AB",item:"Samsung Galaxy Tab S10",st:"In behandeling",info:"wordt op dit moment ingepakt in ons magazijn. Hij gaat <b>vandaag nog</b> mee met DHL en wordt naar verwachting <b>morgen</b> bezorgd.",tt:null},
+  {nr:"100533",pc:"5611CD",item:"Logitech MX Master 3S muis",st:"Bezorgd",info:"is op <b>woensdag 3 december om 11:42</b> bezorgd en afgegeven bij de voordeur.",tt:"JVGL0610055331"},
+  {nr:"100541",pc:"2511AA",item:"Apple AirPods Pro 2",st:"Vertraagd",info:"heeft <b>vertraging</b> bij de vervoerder. De nieuwe verwachte bezorgdatum is <b>maandag 8 december</b>. Excuses voor het ongemak!",tt:"3SPOST1005414"}
+];
+const ANS={
+  levering:()=>`<p>Bestel je op een werkdag <b>vóór 22:00</b>, dan bezorgen we je pakket meestal <b>de volgende werkdag</b>.</p><ul><li>Nederland: 1 werkdag</li><li>België: 1 tot 2 werkdagen</li><li>Verzending is <b>gratis vanaf €50</b>, daaronder €4,95</li></ul><p>We verzenden met PostNL en DHL. Je krijgt een track-and-trace-code per e-mail.</p>`,
+  retour:()=>`<p>Ja, dat kan! Je mag je product <b>binnen 30 dagen na ontvangst</b> retourneren.</p><ul><li>Het product is onbeschadigd en compleet (met accessoires).</li><li>Meld de retour aan via <b>Mijn account → Bestellingen → Retourneren</b>.</li><li>Je krijgt een gratis retourlabel.</li></ul><p>Je geld staat binnen <b>5 werkdagen</b> na ontvangst van de retour terug op je rekening.</p><p>Is je product kapot of defect? Dan valt het onder de garantie. Zeg “defect” en ik zet je door naar een collega.</p>`,
+  betalen:()=>`<p>Je kunt bij ons betalen met:</p><ul><li>iDEAL</li><li>Bancontact</li><li>Creditcard (Visa, Mastercard)</li><li>PayPal</li><li>Achteraf betalen via Klarna</li></ul><p>Bij geen enkele betaalmethode betaal je extra kosten.</p>`,
+  contact:()=>`<p>Je bereikt onze klantenservice zo:</p><ul><li>Telefoon: <b>020-555 0123</b> (ma–vr 9:00–17:00)</li><li>E-mail: <b>klantenservice@elektroshop.nl</b></li><li>Hier in de chat: 24/7 met mij</li></ul><p>Op e-mail reageren we binnen 24 uur op werkdagen.</p>`
+};
+const KEYS={
+  order:[["waar blijft",3],["bestelling",2],["pakket",2],["order",2],["track",2],["status",2],["niet ontvangen",3],["verzonden",1],["wanneer komt",2]],
+  retour:[["retour",3],["terugsturen",3],["terug sturen",3],["ruilen",2],["geld terug",2],["herroep",3],["terugbrengen",3]],
+  levering:[["levertijd",3],["levering",3],["hoe lang",2],["bezorging",2],["verzendkosten",3],["verzending",2],["levert",2],["leveren",2],["bezorgen",1]],
+  betalen:[["betaal",3],["ideal",3],["paypal",3],["creditcard",3],["klarna",3],["achteraf",2],["bancontact",3],["betaling",3],["betalen",3]],
+  contact:[["contact",3],["bellen",3],["telefoon",3],["mail",2],["bereiken",3],["klantenservice",2],["klantendienst",3],["openingstijd",3]],
+  human:[["medewerker",4],["mens",4],["persoon spreken",4],["klacht",4],["boos",4],["defect",4],["kapot",4],["garantie",4],["schade",4],["beschadigd",4]],
+  hello:[["hallo",1],["hoi",1],["goedemorgen",1],["goedemiddag",1],["hey",1],["dag volt",1]],
+  thanks:[["bedankt",2],["dank je",2],["dankjewel",2],["thanks",2],["top",1],["super",1]]
+};
+const CHIPS=[["Waar blijft mijn bestelling?","order"],["Kan ik mijn product retourneren?","retour"],["Hoe lang duurt de levering?","levering"],["Welke betaalmethodes accepteren jullie?","betalen"],["Hoe kan ik de klantendienst bereiken?","contact"]];
+
+const $=id=>document.getElementById(id);
+const log=$("log");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+let st={mode:null,nr:null,tries:0,unknownRow:0},stats={a:0,e:0},tickets=0;
+
+$("kb").innerHTML=Object.entries(KB).map(([k,v])=>`<li data-k="${k}"><span>${v.t}</span><small>bijgewerkt ${v.d}</small></li>`).join("");
+$("orders").innerHTML=ORDERS.map(o=>`<tr><td class="n">${o.nr}</td><td class="n">${o.pc}</td><td>${o.st}</td></tr>`).join("");
+$("chips").innerHTML=CHIPS.map(([t])=>`<button class="chip" type="button">${t}</button>`).join("");
+$("chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(b)ask(b.textContent)});
+
+function highlight(k){document.querySelectorAll(".kb li").forEach(li=>li.classList.toggle("hit",li.dataset.k===k))}
+function count(k){stats[k]++;$("sA").textContent=stats.a;$("sE").textContent=stats.e}
+function add(cls,html){const d=document.createElement("div");d.className="msg "+cls;d.innerHTML=html;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function say(html,src,isEsc){
+  const t=add("bot",'<div class="typing"><span></span><span></span><span></span></div>');
+  t.style.padding="0";
+  setTimeout(()=>{t.style.padding="";t.innerHTML=html+(src?`<div class="src${isEsc?" esc":""}"><i></i>${src}</div>`:"");log.scrollTop=log.scrollHeight},450);
+}
+function intent(text){
+  const n=norm(text);let best=null,score=0;
+  for(const [k,list] of Object.entries(KEYS)){let s=0;for(const [w,p] of list)if(n.includes(w))s+=p;if(s>score){score=s;best=k}}
+  return best;
+}
+function escalate(reason,q){
+  tickets++;count("e");highlight(null);st.mode=null;
+  const id="T-"+(4810+tickets);
+  say(`<p>${reason}</p><p>Ik heb een ticket aangemaakt (<b>${id}</b>) met een samenvatting van ons gesprek, zodat je je verhaal niet opnieuw hoeft te vertellen. Een collega neemt <b>binnen 24 uur</b> contact met je op.</p><p>Liever direct iemand spreken? Bel <b>020-555 0123</b> (ma–vr 9:00–17:00).</p>`,"Doorgestuurd naar medewerker · ticket "+id,true);
+}
+function unknown(q){
+  const li=document.createElement("li");li.textContent=q;$("un").appendChild(li);
+  st.mode="offer";highlight(null);
+  say(`<p>Goede vraag! Daar weet ik helaas het juiste antwoord niet op, en ik wil je geen verkeerde informatie geven.</p><p>Ik kan je helpen met bestellingen, retourneren, levering, betalen en contact. Wil je dat ik je vraag doorstuur naar een collega? (ja / nee)</p>`,"Niet gevonden in kennisbank",true);
+}
+function orderStep(text){
+  const digits=text.replace(/\D/g,"");
+  if(st.mode==="nr"){
+    const m=text.match(/\b\d{6}\b/);
+    if(!m){st.tries++;if(st.tries>=3)return escalate("Het lukt niet om je ordernummer te vinden.");return say(`<p>Een ordernummer bestaat uit <b>6 cijfers</b> en staat in je bevestigingsmail (bijv. 100482). Wil je het nog eens proberen?</p>`)}
+    st.nr=m[0];st.mode="pc";
+    const pcIn=text.toUpperCase().replace(/\s/g,"").match(/\d{4}[A-Z]{2}/);
+    if(pcIn)return checkOrder(pcIn[0]);
+    return say(`<p>Dank je! En wat is de <b>postcode</b> van het bezorgadres? Die vraag ik ter controle, zodat niemand anders jouw bestelling kan inzien.</p>`);
+  }
+  if(st.mode==="pc"){
+    const pc=text.toUpperCase().replace(/\s/g,"").match(/\d{4}[A-Z]{2}|\b\d{4}\b/);
+    if(!pc){return say(`<p>Een postcode ziet eruit als <b>1234 AB</b>. Welke postcode hoort bij je bestelling?</p>`)}
+    return checkOrder(pc[0]);
+  }
+}
+function checkOrder(pc){
+  const o=ORDERS.find(o=>o.nr===st.nr&&o.pc===pc);
+  if(!o){
+    st.tries++;
+    if(st.tries>=3)return escalate("Ik kan de combinatie van ordernummer en postcode niet vinden, ook niet na een paar pogingen.");
+    st.mode="nr";
+    return say(`<p>Ik vind geen bestelling met deze combinatie van ordernummer en postcode. Controleer je bevestigingsmail en stuur je <b>ordernummer</b> nog een keer?</p>`,KB.order.t);
+  }
+  st.mode=null;st.tries=0;count("a");highlight("order");
+  say(`<p>Gevonden! Je bestelling <b>${o.nr}</b> (${o.item}) ${o.info}</p>${o.tt?`<p>Track-and-trace-code: <b>${o.tt}</b></p>`:""}<p>Kan ik je nog ergens anders mee helpen?</p>`,"Bron: "+KB.order.t+" · status opgehaald");
+}
+function reply(text){
+  const n=norm(text).trim();
+  if(st.mode==="offer"){
+    st.mode=null;
+    if(/^(ja|jawel|graag|ok|oke|yes|doe maar)/.test(n))return escalate("Prima, ik stuur je vraag door.");
+    if(/^(nee|neen|no|laat maar)/.test(n))return say(`<p>Helemaal goed. Waar kan ik je nog meer mee helpen?</p>`);
+  }
+  if(st.mode==="nr"||st.mode==="pc"){
+    const k=intent(text);
+    if(!k||k==="order"||/\d/.test(text))return orderStep(text);
+    st.mode=null;
+  }
+  const k=intent(text);
+  if(!k){
+    if(/\b\d{6}\b/.test(text)){st.mode="nr";st.tries=0;highlight("order");return orderStep(text)}
+    return unknown(text);
+  }
+  if(k==="human"){
+    const kapot=/defect|kapot|garantie|schade|beschadigd/.test(n);
+    return escalate(kapot?"Wat vervelend dat er iets mis is met je product! Garantie en schade handelt een collega persoonlijk af, zodat je het juiste advies krijgt.":"Natuurlijk, ik verbind je door met een collega.");
+  }
+  if(k==="hello")return say(`<p>Hoi! Ik ben Volt, de digitale assistent van ElektroShop. Waarmee kan ik je helpen?</p>`);
+  if(k==="thanks")return say(`<p>Graag gedaan! Fijne dag nog, en veel plezier met je elektronica.</p>`);
+  if(k==="order"){
+    st.mode="nr";st.tries=0;highlight("order");
+    if(/\b\d{6}\b/.test(text))return orderStep(text);
+    return say(`<p>Vervelend dat je nog moet wachten! Ik zoek het graag voor je uit. Wat is je <b>ordernummer</b>? Dat staat in je bevestigingsmail.</p>`);
+  }
+  count("a");highlight(k);
+  say(ANS[k]()+`<p>Kan ik je nog ergens anders mee helpen?</p>`,"Bron: "+KB[k].t+" · bijgewerkt "+KB[k].d);
+}
+function ask(text){
+  text=text.trim();if(!text)return;
+  add("user",esc(text));
+  setTimeout(()=>reply(text),250);
+}
+$("f").addEventListener("submit",e=>{e.preventDefault();ask($("q").value);$("q").value="";$("q").focus()});
+function start(){
+  log.innerHTML="";$("un").innerHTML="";st={mode:null,nr:null,tries:0};stats={a:0,e:0};tickets=0;count("a");stats.a=0;$("sA").textContent=0;highlight(null);
+  add("bot",`<p>Hoi! Ik ben <b>Volt</b>, de AI-assistent van ElektroShop. Ik help je met:</p><ul><li>de status van je bestelling</li><li>retourneren</li><li>levertijden</li><li>betaalmethodes</li><li>contact met de klantenservice</li></ul><p>Kies hieronder een vraag of typ zelf iets.</p>`);
+}
+$("reset").addEventListener("click",start);
+start();
+}
+</script>
+</body>
+</html>
